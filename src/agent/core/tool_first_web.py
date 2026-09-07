@@ -102,6 +102,12 @@ def should_inject_tool_first_search(state: dict[str, Any], turn_messages: list) 
     """
     if not is_web_search_only_toolbox(state):
         return False
+    user = latest_user_text(turn_messages) or ""
+    user_lower = user.lower()
+    from src.agent.routing.deterministic import _NEGATIVE_WEB_HINTS
+
+    if any(neg in user_lower for neg in _NEGATIVE_WEB_HINTS):
+        return False
     phase = state.get("_tool_first_web_phase")
     # Mid-search only: keep blocking re-inject until synth/escalate clears it.
     if phase == TOOL_FIRST_PHASE_SEARCH:

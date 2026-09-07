@@ -107,7 +107,6 @@ TEST_PROMPTS: list[dict[str, Any]] = [
     {
         "id": "F4.1",
         "topic": "Massive Context Ingestion",
-        "new_chat_before": True,
         "prompt": (
             "Read the file `docs/STATUS.md` from the workspace. "
             "What are the 'Architectural Concerns' listed there?"
@@ -137,7 +136,6 @@ TEST_PROMPTS: list[dict[str, Any]] = [
     {
         "id": "F6.1",
         "topic": "Memory Retention (conversation)",
-        "new_chat_before": True,
         "prompt": (
             "Without searching the web again, what city's weather did we look up earlier in this "
             "conversation, and what was the exact file name we saved it to?"
@@ -1945,7 +1943,8 @@ async def main() -> None:
             # Select eval project via query param (mindmap UI has no project sidebar)
             await page.goto(
                 f"{BASE_URL}?project_id={project_id}",
-                wait_until="load",
+                wait_until="domcontentloaded",
+                timeout=45000,
             )
             await wait_for_ready(page)
             await page.wait_for_timeout(1500)

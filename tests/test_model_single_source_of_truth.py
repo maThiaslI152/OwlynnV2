@@ -60,7 +60,7 @@ def test_config_loader_getters_return_expected_defaults():
         == "gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m"
     )
     assert config.get_cloud_model_name() == "deepseek-v4-flash"
-    assert config.get_models_provider() == "lm_studio"
+    assert config.get_models_provider() == "llama.cpp"
     assert config.get_cloud_provider() == "deepseek"
     assert config.get_main_model_context_window() == 16384
 

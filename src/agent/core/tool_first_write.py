@@ -49,6 +49,20 @@ def should_inject_tool_first_write(state: dict[str, Any], turn_messages: list) -
     user = latest_user_text(turn_messages) or ""
     if not is_clear_workspace_write_intent(user):
         return False
+    user_lower = user.lower()
+    if any(
+        w in user_lower
+        for w in (
+            "search",
+            "find online",
+            "look up",
+            "weather",
+            "latest",
+            "browse",
+            "fetch",
+        )
+    ):
+        return False
     if turn_has_successful_workspace_write(turn_messages):
         return False
     if _turn_has_write_tool(turn_messages):

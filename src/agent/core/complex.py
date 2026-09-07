@@ -68,6 +68,7 @@ from src.agent.core.complex_utils.formatter import (
     needs_web_synthesis_retry,
 )
 from src.agent.core.complex_utils.web_budget import (
+    WEB_TOOL_NAMES,
     WebBudgetStatus,
     evaluate_web_budget,
     filter_tools_for_web_budget,
@@ -188,9 +189,34 @@ def _apply_web_budget_to_tools(
 
     if tools_bound and tools:
         if web_budget.force_synthesis:
-            tools_for_invoke = None
-            effective_tools_bound = False
-            volatile_extra += COMPLEX_TOOL_GUIDANCE_LOCAL_SYNTHESIS
+            from src.agent.core.ask_user_guards import (
+                turn_has_successful_workspace_write,
+            )
+
+            _user_t = (
+                latest_user_text(turn_messages)
+                if turn_messages
+                else (state.get("user_query") or "")
+            ) or ""
+            _has_write_ask = (
+                "save" in _user_t.lower() or "write" in _user_t.lower()
+            ) and (
+                ".txt" in _user_t.lower()
+                or ".md" in _user_t.lower()
+                or "workspace" in _user_t.lower()
+            )
+            if _has_write_ask and not turn_has_successful_workspace_write(
+                turn_messages
+            ):
+                filtered = [
+                    t for t in tools if getattr(t, "name", "") not in WEB_TOOL_NAMES
+                ]
+                tools_for_invoke = filtered or None
+                effective_tools_bound = bool(tools_for_invoke)
+            else:
+                tools_for_invoke = None
+                effective_tools_bound = False
+                volatile_extra += COMPLEX_TOOL_GUIDANCE_LOCAL_SYNTHESIS
         else:
             filtered = filter_tools_for_web_budget(tools, web_budget)
             if filtered is None:
@@ -638,11 +664,7 @@ async def complex_llm_node(state: AgentState) -> AgentState:
     )
 
     _user_for_write = latest_user_text(thread_messages) or ""
-    if (
-        tools_bound
-        and is_clear_workspace_write_intent(_user_for_write)
-        and turn_has_successful_workspace_write(turn_messages)
-    ):
+    if tools_bound and turn_has_successful_workspace_write(turn_messages):
         logger.info(
             "[complex] write already succeeded this turn — forcing unbound synthesis"
         )
@@ -915,62 +937,64 @@ async def complex_llm_node(state: AgentState) -> AgentState:
     meta = state.get("router_metadata") or {}
     user_text = latest_user_text(thread_messages) or ""
 
-    if isinstance(response, AIMessage) and is_clear_workspace_write_intent(user_text):
+    if isinstance(response, AIMessage) and turn_has_successful_workspace_write(
+        thread_messages
+    ):
         filename = extract_workspace_write_filename(user_text)
-        if turn_has_successful_workspace_write(thread_messages):
-            # Write already landed — never force another write or keep tool-calling.
-            if (
-                getattr(response, "tool_calls", None)
-                or not str(getattr(response, "content", "") or "").strip()
-            ):
-                logger.info(
-                    "[complex] post-write stop — confirming filename=%s", filename
-                )
-                response = AIMessage(
-                    content=f"Saved your note to `{filename}` in the workspace."
-                )
-        else:
-            calls = getattr(response, "tool_calls", None) or []
-            call_names = {
-                (tc.get("name") if isinstance(tc, dict) else getattr(tc, "name", ""))
-                for tc in calls
-            }
-            # Only hijack when the model is thrashing on clarify/ingest or producing
-            # no tools — never replace a real write or a list/read that already ran.
-            bad_only = call_names.issubset(
-                {
-                    "",
-                    "ask_user",
-                    "ingest_github_repo",
-                    "ingest_youtube_transcript",
-                    "ingest_obsidian_vault",
-                }
+        calls = getattr(response, "tool_calls", None) or []
+        content = str(getattr(response, "content", "") or "").strip()
+        if calls or not content:
+            logger.info(
+                "[complex] post-write stop — confirming filename=%s (stripped calls=%s)",
+                filename,
+                [
+                    c.get("name") if isinstance(c, dict) else getattr(c, "name", "")
+                    for c in calls
+                ],
             )
-            if "write_workspace_file" not in call_names and (
-                ai_message_asks_user(response) or not call_names or bad_only
-            ):
-                import uuid
+            response = AIMessage(
+                content=content or f"Saved your note to `{filename}` in the workspace."
+            )
+    elif isinstance(response, AIMessage) and is_clear_workspace_write_intent(user_text):
+        filename = extract_workspace_write_filename(user_text)
+        calls = getattr(response, "tool_calls", None) or []
+        call_names = {
+            (tc.get("name") if isinstance(tc, dict) else getattr(tc, "name", ""))
+            for tc in calls
+        }
+        # Only hijack when the model is thrashing on clarify/ingest or producing
+        # no tools — never replace a real write or a list/read that already ran.
+        bad_only = call_names.issubset(
+            {
+                "",
+                "ask_user",
+                "ingest_github_repo",
+                "ingest_youtube_transcript",
+                "ingest_obsidian_vault",
+            }
+        )
+        if "write_workspace_file" not in call_names and (
+            ai_message_asks_user(response) or not call_names or bad_only
+        ):
+            import uuid
 
-                note = build_workspace_note_content(
-                    thread_messages, user_text=user_text
-                )
-                logger.info(
-                    "[complex] forcing write_workspace_file filename=%s "
-                    "(blocked tools=%s)",
-                    filename,
-                    sorted(n for n in call_names if n),
-                )
-                response = AIMessage(
-                    content="",
-                    tool_calls=[
-                        {
-                            "name": "write_workspace_file",
-                            "args": {"filename": filename, "content": note},
-                            "id": f"force_write_{uuid.uuid4().hex[:10]}",
-                            "type": "tool_call",
-                        }
-                    ],
-                )
+            note = build_workspace_note_content(thread_messages, user_text=user_text)
+            logger.info(
+                "[complex] forcing write_workspace_file filename=%s (blocked tools=%s)",
+                filename,
+                sorted(n for n in call_names if n),
+            )
+            response = AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "write_workspace_file",
+                        "args": {"filename": filename, "content": note},
+                        "id": f"force_write_{uuid.uuid4().hex[:10]}",
+                        "type": "tool_call",
+                    }
+                ],
+            )
     elif isinstance(response, AIMessage) and is_clear_workspace_list_read_intent(
         user_text
     ):

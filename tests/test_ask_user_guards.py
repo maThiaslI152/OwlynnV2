@@ -172,3 +172,21 @@ def test_turn_has_successful_workspace_read():
         )
         is False
     )
+
+
+def test_should_strip_ask_user_on_successful_write():
+    msgs = [
+        HumanMessage(
+            content="Search online for Tokyo weather and save to tokyo_weather.txt"
+        ),
+        AIMessage(
+            content="",
+            tool_calls=[{"name": "write_workspace_file", "id": "1", "args": {}}],
+        ),
+        ToolMessage(
+            content="✅ Written to tokyo_weather.txt (142 bytes)",
+            tool_call_id="1",
+            name="write_workspace_file",
+        ),
+    ]
+    assert should_strip_ask_user(msgs) is True

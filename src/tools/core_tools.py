@@ -77,28 +77,37 @@ def read_workspace_file(filename: str) -> str:
     if err:
         return err
     if not os.path.exists(filepath):
-        try:
-            fn = os.path.basename(filepath)
-            search_dir = os.path.dirname(filepath) or tool_workspace_root()
-            # Only match files that START with the requested name (prefix match)
-            # to avoid accidentally opening unrelated files like "test_results_confidential.csv"
-            # when the user asked for "test".
-            matches = [
-                f
-                for f in os.listdir(search_dir)
-                if f.startswith(fn) or fn.startswith(f)
-            ]
-            if len(matches) == 1:
-                filepath = os.path.join(search_dir, matches[0])
-            elif matches:
-                return f"Error: File '{filename}' not found. Did you mean one of: {', '.join(sorted(matches)[:5])}?"
-            else:
-                return f"Error: File '{filename}' not found."
-        except Exception as e:
-            logger.warning("Error suppressed: %s", e)
-            return f"Error: File '{filename}' not found."
+        from src.config.settings import get_project_workspace
 
-    processed_dir = os.path.join(tool_workspace_root(), ".processed")
+        proj_root = get_project_workspace()
+        proj_file = os.path.realpath(os.path.join(proj_root, filename))
+        if os.path.exists(proj_file):
+            filepath = proj_file
+        else:
+            try:
+                fn = os.path.basename(filepath)
+                search_dir = os.path.dirname(filepath) or tool_workspace_root()
+                # Only match files that START with the requested name (prefix match)
+                # to avoid accidentally opening unrelated files like "test_results_confidential.csv"
+                # when the user asked for "test".
+                matches = [
+                    f
+                    for f in os.listdir(search_dir)
+                    if f.startswith(fn) or fn.startswith(f)
+                ]
+                if len(matches) == 1:
+                    filepath = os.path.join(search_dir, matches[0])
+                elif matches:
+                    return f"Error: File '{filename}' not found. Did you mean one of: {', '.join(sorted(matches)[:5])}?"
+                else:
+                    return f"Error: File '{filename}' not found."
+            except Exception as e:
+                logger.warning("Error suppressed: %s", e)
+                return f"Error: File '{filename}' not found."
+
+    processed_dir = os.path.join(os.path.dirname(filepath), ".processed")
+    if not os.path.exists(processed_dir):
+        processed_dir = os.path.join(tool_workspace_root(), ".processed")
     fn_only = os.path.basename(filepath)
     cached_txt = os.path.join(processed_dir, fn_only + ".txt")
     cached_md = os.path.join(processed_dir, fn_only + ".md")

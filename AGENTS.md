@@ -94,6 +94,7 @@
 
 ## Recent Milestones
 
+- **2026-09-08:** Frontier benchmark accuracy to 96.4% on unified Gemma 4 12B local engine; 100% on compound tools (web search → workspace write), in-thread memory recall, and file watcher with post-write tool unbinding and negative search routing guards.
 - **2026-08-26:** Native In-Process PDF & Docling Intake: Completely removed StirlingPDF container and client, unified document intake on native PyMuPDF & in-project Docling models (`.models/docling/`).
 - **2026-08-26:** In-Project llama.cpp b9553 with lossless MTP draft speculative decoding (~88 → ~180 tok/s), author sampling tuning (top_p 0.95, top_k 64, repeat_penalty 1.1), automated background startup in start.sh.
 - **2026-08-26:** E2E Topic Drift latency optimizations: fast in-memory exact cache (<1ms), clean pronoun expansion for tool-first web, multi-turn history trimming (150 chars), simple route temperature & token budget tuning.

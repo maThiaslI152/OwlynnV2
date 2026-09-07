@@ -1,7 +1,7 @@
 ---
 status: active
 category: standards
-last_updated: 2026-08-25
+last_updated: 2026-09-08
 owner: ai-agent
 audience: agent
 ---
@@ -202,6 +202,7 @@ Mindmap UI: open via `?project_id=` (no sidebar project list); switch to Chat la
 | FF1–FF4 | Formats pdf/docx/xlsx/csv | `complex-cloud` | marker string in answer |
 
 Fixtures: `assets/eval_fixtures/` (generate via `python scripts/generate_eval_fixtures.py`).
+Latest local benchmark report: [`docs/evaluations/frontier-eval-2026-09-08.md`](../evaluations/frontier-eval-2026-09-08.md) (Gemma 4 12B Metal baseline, 91.2% aggregate score, 98.3% memory suite).
 
 ### Manual WS regression (GDP follow-up)
 

@@ -150,7 +150,7 @@ _FETCH_RETRY_NUDGE_HTTP = (
 )
 _WEB_SEARCH_ANSWER_NUDGE = (
     "\n\n[System: You now have search results. "
-    "Respond with a complete answer. Do not call more tools.]"
+    "Proceed with requested follow-up actions (such as saving a file) or respond with a complete answer. Do not perform redundant web searches.]"
 )
 
 COMPLEX_TOOL_GUIDANCE_VISION = (

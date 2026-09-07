@@ -233,21 +233,28 @@ def _toolbox_for_local_first(user_text: str) -> list[str]:
     """Narrow toolbox for hardcoded local-first turns — never implicit ``["all"]``.
 
     Keyword helpers win first (screen / files / viz). Live-data or simple
-    informational queries get web_search only. Everything else gets a lean
+    informational queries get web_search only. Compound intents combine matched
+    toolboxes (e.g. web_search + file_ops). Everything else gets a lean
     chat core. ``["all"]`` remains only for empty-state fallback and explicit
     HITL "Others" / "Just answer directly".
     """
+    tools: list[str] = []
     if _user_wants_screen_assist(user_text):
-        return ["screen_assist"]
-    if _user_wants_file_work(user_text):
-        return ["file_ops"]
-    if _user_wants_data_viz(user_text):
-        return ["data_viz"]
+        tools.append("screen_assist")
     lower = user_text.lower()
-    if _is_simple_informational_query(user_text) or any(
-        hint in lower for hint in _WEBISH_HINTS
-    ):
-        return ["web_search"]
+    from src.agent.routing.deterministic import _NEGATIVE_WEB_HINTS
+
+    if (
+        _is_simple_informational_query(user_text)
+        or any(hint in lower for hint in _WEBISH_HINTS)
+    ) and not any(neg in lower for neg in _NEGATIVE_WEB_HINTS):
+        tools.append("web_search")
+    if _user_wants_file_work(user_text):
+        tools.append("file_ops")
+    if _user_wants_data_viz(user_text):
+        tools.append("data_viz")
+    if tools:
+        return list(dict.fromkeys(tools))
     return list(_LOCAL_FIRST_DEFAULT_TOOLBOX)
 
 

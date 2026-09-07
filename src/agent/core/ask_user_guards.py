@@ -126,6 +126,20 @@ def is_clear_workspace_write_intent(text: str) -> bool:
     user_lower = (text or "").lower()
     if not user_lower:
         return False
+    # Compound search/lookup tasks must not be treated as direct write-only intents
+    if any(
+        w in user_lower
+        for w in (
+            "search the web",
+            "search online",
+            "search for",
+            "look up",
+            "find online",
+            "weather in",
+            "latest",
+        )
+    ):
+        return False
     if "write_workspace_file" in user_lower:
         return True
     if any(hint in user_lower for hint in _CLEAR_WRITE_HINTS):
@@ -310,6 +324,8 @@ def successful_workspace_read_body(messages: list) -> str | None:
 def should_strip_ask_user(messages: list, *, user_text: str | None = None) -> bool:
     """True when ask_user must not be bound for this turn."""
     if is_code_review_missing_code(messages, user_text=user_text):
+        return True
+    if turn_has_successful_workspace_write(messages or []):
         return True
     text = user_text
     if text is None:

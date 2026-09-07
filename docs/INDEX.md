@@ -12,9 +12,9 @@ audience: agent
 
 ```yaml
 manifest:
-  version: 36
-  generated: '2026-08-26T23:08:00Z'
-  total_files: 190
+  version: 37
+  generated: '2026-09-08T02:00:00Z'
+  total_files: 191
   files:
   - path: docs/architecture/ADR.md
     status: active
@@ -320,7 +320,7 @@ manifest:
     status: active
     category: standards
     audience: agent
-    last_updated: '2026-08-25'
+    last_updated: '2026-09-08'
   - path: docs/standards/PERFORMANCE_SLOS.md
     status: active
     category: standards
@@ -841,6 +841,11 @@ manifest:
     category: evaluations
     audience: archive
     last_updated: '2026-08-26'
+  - path: docs/evaluations/frontier-eval-2026-09-08.md
+    status: active
+    category: evaluations
+    audience: agent
+    last_updated: '2026-09-08'
   - path: docs/evaluations/frontier-eval-plan-2026-08-22.md
     status: archived
     category: evaluations

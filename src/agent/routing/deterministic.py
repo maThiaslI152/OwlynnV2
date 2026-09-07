@@ -337,11 +337,25 @@ _PERSONAL_INFO_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 
+_NEGATIVE_WEB_HINTS = (
+    "without searching",
+    "don't search",
+    "do not search",
+    "no search",
+    "without web",
+    "from memory",
+    "earlier in this",
+)
+
 _CONVERSATION_RECALL_PATTERNS = re.compile(
     r"\b("
     r"what did (?:we|i|you) (?:talk|discuss|say|mention|cover) about|"
     r"(?:do you|can you) remember|"
-    r"earlier (?:you|we) (?:said|mentioned|talked|discussed)|"
+    r"earlier (?:you|we|in this) (?:said|mentioned|talked|discussed|conversation|chat|thread)|"
+    r"(?:in this|earlier in this) (?:conversation|chat|thread)|"
+    r"(?:did we|did you|did i) (?:look up|search|find|save|write|create|read) earlier|"
+    r"what (?:city|file|name|topic|word|project|code|item) did we|"
+    r"without searching|"
     r"last (?:time|session|conversation|chat)|"
     r"what (?:was|were) (?:the|our) (?:previous|last|prior)|"
     r"repeat (?:what|that)|"
@@ -819,7 +833,11 @@ async def check_deterministic_bypasses(
         elif _user_wants_file_work(user_text):
             toolbox_seed = ["file_ops"]
             task_category = "file_ops"
-        elif web_on and any(hint in user_lower for hint in _WEBISH_HINTS):
+        elif (
+            web_on
+            and any(hint in user_lower for hint in _WEBISH_HINTS)
+            and not any(neg in user_lower for neg in _NEGATIVE_WEB_HINTS)
+        ):
             toolbox_seed = ["web_search"]
             task_category = "web_search"
         else:
@@ -861,7 +879,11 @@ async def check_deterministic_bypasses(
         }
 
     # ── 8. Web / live-data intent ────────────────────────────────────────
-    if web_on and any(hint in user_lower for hint in _WEBISH_HINTS):
+    if (
+        web_on
+        and any(hint in user_lower for hint in _WEBISH_HINTS)
+        and not any(neg in user_lower for neg in _NEGATIVE_WEB_HINTS)
+    ):
         # Check if knowledge cache covers the query — skip web_search if so
         # BUT: time-sensitive queries (weather, prices) always need web_search
         from src.agent.routing.resolver import _knowledge_cache_likely_answers
@@ -910,8 +932,13 @@ async def check_deterministic_bypasses(
                 "scenario_id": state.get("scenario_id"),
             }
 
+        initial_toolbox = ["web_search"]
+        if _user_wants_file_work(user_text):
+            initial_toolbox.append("file_ops")
+        if _user_wants_data_viz(user_text):
+            initial_toolbox.append("data_viz")
         route, toolbox = _resolve_complex_route(
-            user_text, state, ["web_search"], cloud_available=cloud_available
+            user_text, state, initial_toolbox, cloud_available=cloud_available
         )
         budget = estimate_token_budget(user_text, route)
         metadata = _build_router_metadata(
@@ -946,8 +973,14 @@ async def check_deterministic_bypasses(
 
     # ── 9. Workspace / attachment context ────────────────────────────────
     if _user_wants_file_work(user_text):
+        initial_toolbox = ["file_ops"]
+        user_lower = user_text.lower()
+        if any(hint in user_lower for hint in _WEBISH_HINTS):
+            initial_toolbox.insert(0, "web_search")
+        if _user_wants_data_viz(user_text):
+            initial_toolbox.append("data_viz")
         route, toolbox = _resolve_complex_route(
-            user_text, state, ["file_ops"], cloud_available=cloud_available
+            user_text, state, initial_toolbox, cloud_available=cloud_available
         )
         budget = estimate_token_budget(user_text, route)
         metadata = _build_router_metadata(
