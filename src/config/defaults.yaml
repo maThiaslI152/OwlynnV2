@@ -52,7 +52,7 @@ models:
 
   # ── 1. Main Local Model (Unified 12B Agentic Architecture) ─────────────────
   main:
-    base_url: "http://127.0.0.1:8080/v1"      # MAIN_LLM_BASE_URL env
+    base_url: "http://127.0.0.1:1234/v1"      # MAIN_LLM_BASE_URL env
     model_name: "gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m"
     temperature: 0.1                          # Low temp for consistent routing classification
     max_tokens: 8192                          # Token budget for responses/extraction/reasoning
@@ -75,7 +75,7 @@ models:
 
   # ── 2. Vision Transcription Proxy Model ────────────────────────────────────
   vision:
-    base_url: "http://127.0.0.1:8080/v1"      # VISION_LLM_BASE_URL env
+    base_url: "http://127.0.0.1:1234/v1"      # VISION_LLM_BASE_URL env
     model_name: "baidu.unlimited-ocr"
     temperature: 0.1
     max_tokens: 8192
@@ -95,7 +95,7 @@ models:
 
   # ── 4. Dedicated Offline Pentest Model ─────────────────────────────────────
   pentest:
-    base_url: "http://127.0.0.1:8080/v1"      # PENTEST_LLM_BASE_URL env
+    base_url: "http://127.0.0.1:1234/v1"      # PENTEST_LLM_BASE_URL env
     model_name: "gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m"  # 90% tool accuracy, 94% command gen (53 tok/s)
     temperature: 0.2
     max_tokens: 8192                          # Output token budget

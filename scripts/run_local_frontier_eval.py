@@ -764,11 +764,17 @@ async def wait_for_ready(page: Page) -> None:
 
 async def new_chat(page: Page) -> None:
     print("[EVAL] Starting new chat...")
-    # Thought Graph "New Thread" uses window.prompt — accept via Playwright dialog
-    async with page.expect_dialog(timeout=5000) as dialog_info:
-        await page.get_by_role("button", name="New Thread").click()
-    dialog = await dialog_info.value
-    await dialog.accept(f"Eval-{uuid.uuid4().hex[:8]}")
+    thread_title = f"Eval-{uuid.uuid4().hex[:8]}"
+
+    async def handle_dialog(dialog):
+        try:
+            await dialog.accept(thread_title)
+        except Exception:
+            pass
+
+    page.once("dialog", lambda d: asyncio.create_task(handle_dialog(d)))
+    btn = page.locator('button[title*="Create a new root thread"]').first
+    await btn.click(timeout=5000)
     await page.wait_for_timeout(1500)
     await wait_for_ready(page)
 
