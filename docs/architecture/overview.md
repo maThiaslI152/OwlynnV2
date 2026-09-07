@@ -25,7 +25,7 @@ Browser (http://127.0.0.1:5173)
   │     ├─► WebSocket handler (streaming responses)
   │     └─► Tool execution (web search, file ops, REPL, MCP)
   │
-  ├─► Local LLM Provider (LM Studio: 1234 / Ollama: 11434)
+  ├─► Local LLM Provider (llama.cpp: 1234 / Ollama: 11434)
   │     ├─► Main Local Model: gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m (Unified Local Engine: Routing, Simple, Extraction, Fallback, Pentest)
   │     ├─► Vision Model: baidu.unlimited-ocr (Vision Transcription Proxy)
   │     ├─► Embedding Model: text-embedding-mxbai-embed-large-v1 (1024 dims)

@@ -98,8 +98,8 @@ bash .cursor/hooks/sdd-harness-test.sh
 
 ## Related
 
-- [`AGENTS.md`](../../AGENTS.md) — full SDD workflow
-- [`.cursor/hooks/sdd-harness-test.sh`](../../.cursor/hooks/sdd-harness-test.sh) — automated integrity test
+- [`AGENTS.md`](../../../AGENTS.md) — full SDD workflow
+- ``.cursor/hooks/sdd-harness-test.sh`` — automated integrity test
 
 ## Last updated
 

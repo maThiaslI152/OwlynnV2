@@ -393,9 +393,9 @@ python scripts/logcat.py --channel agent.cloud
 
 ### Conversation Traces
 
-- One file per thread, no automatic rotation
-- Manual cleanup: `rm ~/.owlynn/traces/old-thread-*.jsonl`
-- Consider periodic archival for long-running deployments
+- One file per thread.
+- Automatically rotated: keeps the most recent 20 files to prevent disk bloat.
+- Built-in error reporting flags performance anomalies (e.g., TTFT > 15s) and tool failures directly in the trace.
 
 ---
 
@@ -403,7 +403,7 @@ python scripts/logcat.py --channel agent.cloud
 
 - [`docs/debugging/README.md`](README.md) — symptom-to-file debugging index
 - [`docs/debugging/agent-graph.md`](agent-graph.md) — LangGraph node flow
-- [`docs/CHAT_PROTOCOL.md`](../CHAT_PROTOCOL.md) — WebSocket event types
+- [`docs/CHAT_PROTOCOL.md`](../development/CHAT_PROTOCOL.md) — WebSocket event types
 
 ## Last updated
 

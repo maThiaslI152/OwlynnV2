@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
+from collections import OrderedDict
 from typing import Any
 
 import httpx
@@ -33,6 +35,62 @@ _LMSTUDIO_EMBED_MODEL = config.get_embedding_model_name()
 
 _http_client: httpx.AsyncClient | None = None
 _http_lock = asyncio.Lock()
+
+
+class WebSearchCache:
+    """Thread-safe in-memory LRU cache with TTL for search engine results."""
+
+    def __init__(self, maxsize: int = 128, ttl_seconds: float = 900.0):
+        self._maxsize = maxsize
+        self._ttl_seconds = ttl_seconds
+        self._cache: OrderedDict[
+            tuple[str, bool], tuple[float, list[dict[str, Any]]]
+        ] = OrderedDict()
+        self._lock = asyncio.Lock()
+
+    async def get(self, query: str, news: bool = False) -> list[dict[str, Any]] | None:
+        key = (query.strip().lower(), bool(news))
+        async with self._lock:
+            if key not in self._cache:
+                return None
+            ts, hits = self._cache[key]
+            if time.time() - ts > self._ttl_seconds:
+                del self._cache[key]
+                return None
+            self._cache.move_to_end(key)
+            return [dict(h) for h in hits]
+
+    async def set(self, query: str, news: bool, hits: list[dict[str, Any]]) -> None:
+        if not hits:
+            return
+        key = (query.strip().lower(), bool(news))
+        async with self._lock:
+            if key in self._cache:
+                del self._cache[key]
+            elif len(self._cache) >= self._maxsize:
+                self._cache.popitem(last=False)
+            self._cache[key] = (time.time(), [dict(h) for h in hits])
+
+    async def clear(self) -> None:
+        async with self._lock:
+            self._cache.clear()
+
+
+_search_cache = WebSearchCache()
+
+
+async def get_cached_search_hits(
+    query: str, news: bool = False
+) -> list[dict[str, Any]] | None:
+    return await _search_cache.get(query, news)
+
+
+async def cache_search_hits(query: str, news: bool, hits: list[dict[str, Any]]) -> None:
+    await _search_cache.set(query, news, hits)
+
+
+async def clear_web_search_cache() -> None:
+    await _search_cache.clear()
 
 
 async def _get_http_client() -> httpx.AsyncClient:
@@ -120,7 +178,7 @@ async def _embed_via_lmstudio(texts: list[str]) -> np.ndarray:
 
 
 async def rank_chunks_to_source_pack(
-    focus_query: str,
+    rerank_context: str,
     page_url: str,
     plain_text: str,
     *,
@@ -131,7 +189,7 @@ async def rank_chunks_to_source_pack(
     """
     if not WEB_RAG_ENABLED:
         return None
-    fq = (focus_query or "").strip()
+    fq = (rerank_context or "").strip()
     if not fq:
         return None
 
@@ -170,19 +228,24 @@ async def rank_chunks_to_source_pack(
 
 
 async def rerank_search_hits(
-    focus_query: str,
+    rerank_context: str,
     hits: list[dict[str, Any]],
     *,
+    search_query: str = "",
     top_n: int | None = None,
 ) -> list[dict[str, Any]]:
     """
-    Reorder search hit dicts (title, href, body keys) by embedding similarity to focus_query.
+    Reorder search hit dicts (title, href, body keys) by embedding similarity to rerank_context.
     On failure, returns the original list (possibly truncated).
     """
     if not WEB_RAG_ENABLED:
         return hits[: top_n or WEB_SEARCH_RERANK_TOP_N]
-    fq = (focus_query or "").strip()
+    fq = (rerank_context or "").strip()
+    sq = (search_query or "").strip()
     if not fq or len(hits) <= 1:
+        return hits[: top_n or WEB_SEARCH_RERANK_TOP_N]
+    # Fast path: if rerank_context is identical to the search query, trust search engine rank
+    if sq and fq.lower() == sq.lower():
         return hits[: top_n or WEB_SEARCH_RERANK_TOP_N]
 
     n_keep = top_n if top_n is not None else WEB_SEARCH_RERANK_TOP_N

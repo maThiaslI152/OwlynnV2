@@ -44,5 +44,5 @@ owner: ai-agent
 
 ## Related
 
-- [`docs/BUG-TRACKER.md`](../../BUG-TRACKER.md) — BUG-15, BUG-16
+- [`docs/BUG-TRACKER.md`](../../archive/BUG-TRACKER.md) — BUG-15, BUG-16
 - [`docs/changes/cloud-usage-context-chip/CHANGELOG.md`](../cloud-usage-context-chip/CHANGELOG.md) — chip + context breakdown

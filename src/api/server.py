@@ -756,15 +756,19 @@ async def api_system_info():
     except Exception:
         result["checkpointer"] = "memory"
 
-    # Optional StirlingPDF
-    stirling_url = cfg.get(
-        "external_services.stirling_pdf.url", "http://127.0.0.1:8090"
-    )
-    try:
-        async with httpx.AsyncClient(timeout=2.0) as client:
-            r = await client.get(f"{stirling_url.rstrip('/')}/api/v1/info")
-            result["stirling"] = "ok" if r.status_code < 400 else "error"
-    except (httpx.HTTPError, OSError):
+    # Optional StirlingPDF (only probe if explicitly enabled; native Docling is default)
+    stirling_enabled = cfg.get("external_services.stirling_pdf.enabled", False)
+    if stirling_enabled:
+        stirling_url = cfg.get(
+            "external_services.stirling_pdf.url", "http://127.0.0.1:8090"
+        )
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                r = await client.get(f"{stirling_url.rstrip('/')}/api/v1/info")
+                result["stirling"] = "ok" if r.status_code < 400 else "error"
+        except (httpx.HTTPError, OSError):
+            result["stirling"] = "off"
+    else:
         result["stirling"] = "off"
 
     # Podman/Docker check — run in thread pool to avoid blocking the event loop

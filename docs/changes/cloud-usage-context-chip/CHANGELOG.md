@@ -102,8 +102,8 @@ Popover shows `total_used / max_context` and each category’s **% of model wind
 
 ## Related
 
-- [`docs/CLOUD-LLM-ARCHITECTURE.md`](../../CLOUD-LLM-ARCHITECTURE.md) — cost tracker + API endpoints
-- [`docs/CHAT_PROTOCOL.md`](../../CHAT_PROTOCOL.md) — `model_info` event
+- [`docs/CLOUD-LLM-ARCHITECTURE.md`](../../architecture/CLOUD-LLM-ARCHITECTURE.md) — cost tracker + API endpoints
+- [`docs/CHAT_PROTOCOL.md`](../../development/CHAT_PROTOCOL.md) — `model_info` event
 - [`docs/changes/web-search-synthesis-fix/CHANGELOG.md`](../web-search-synthesis-fix/CHANGELOG.md) — prior cloud synthesis work
 
 ## Last updated

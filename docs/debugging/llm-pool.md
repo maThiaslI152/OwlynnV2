@@ -253,8 +253,8 @@ INFO:src.agent.llm:Cloud budget: 420000/500000 (84%) — WARNING
 ## Known Fixes
 
 - **`model_not_found` errors for legacy model IDs**: Resolved — profile update semantic now persists active model keys. `LLMPool.clear()` triggered on profile changes.
-- **Cloud fallback chain**: Cloud failures may fall back to unified local model. 401/403 — check API key. 429 retries after backoff. See [architecture/overview.md](../architecture/overview.md) and [CLOUD-LLM-ARCHITECTURE.md](../CLOUD-LLM-ARCHITECTURE.md).
-- See also: [PERFORMANCE_SLOS.md](../PERFORMANCE_SLOS.md) for memory budget and degradation ladder.
+- **Cloud fallback chain**: Cloud failures may fall back to unified local model. 401/403 — check API key. 429 retries after backoff. See [architecture/overview.md](../architecture/overview.md) and [CLOUD-LLM-ARCHITECTURE.md](../architecture/CLOUD-LLM-ARCHITECTURE.md).
+- See also: [PERFORMANCE_SLOS.md](../standards/PERFORMANCE_SLOS.md) for memory budget and degradation ladder.
 
 ## Related
 

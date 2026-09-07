@@ -10,11 +10,11 @@ echo "════════════════════════�
 echo ""
 
 # ═══════════════════════════════════════════════════════════════════
-# [1/4] Start MVP containers — Postgres (pgvector) + StirlingPDF
+# [1/4] Start MVP containers — Postgres (pgvector)
 # ═══════════════════════════════════════════════════════════════════
 _MVP_COMPOSE="docker-compose.mvp.yml"
-_CORE_SERVICES="postgres stirling-pdf"
-echo "[1/4] Starting containers..."
+_CORE_SERVICES="postgres"
+echo "[1/4] Starting PostgreSQL container..."
 podman machine start 2>/dev/null || true
 podman compose -f "$_MVP_COMPOSE" up -d $_CORE_SERVICES 2>/dev/null || \
 podman-compose -f "$_MVP_COMPOSE" up -d $_CORE_SERVICES 2>/dev/null || \
@@ -43,8 +43,8 @@ echo "[3/4] Docling models..."
 MODEL_DIR="$(pwd)/.models/docling"
 mkdir -p "$MODEL_DIR"
 
-if [ -f "$MODEL_DIR/ds4sd--docling-models/config.json" ]; then
-    echo "      Already downloaded (skip with: rm -rf .models/docling)."
+if [ -d "$MODEL_DIR/docling-project--docling-models" ] || [ -f "$MODEL_DIR/ds4sd--docling-models/config.json" ]; then
+    echo "      Already downloaded in .models/docling/ (skip with: rm -rf .models/docling)."
 else
     echo "      Downloading document processing models (~2 GB)..."
     echo "      This is a one-time download. Models are stored in .models/docling/"

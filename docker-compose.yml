@@ -14,23 +14,6 @@ services:
       - SEARXNG_BASE_URL=http://localhost:8888
     restart: unless-stopped
 
-  stirling-pdf:
-    image: stirlingtools/stirling-pdf:latest
-    container_name: owlynn_stirling_pdf
-    ports:
-      - "127.0.0.1:8090:8080"
-    volumes:
-      - stirling_tessdata:/usr/share/tessdata
-      - stirling_configs:/configs
-      - stirling_logs:/logs
-    environment:
-      - SECURITY_ENABLELOGIN=false
-      - SECURITY_CUSTOMGLOBALAPIKEY=${STIRLING_PDF_API_KEY:-owlynn-local-dev}
-      - LANGS=en_GB
-      - JAVA_TOOL_OPTIONS=-Xms128m -Xmx512m
-    restart: unless-stopped
-    mem_limit: 2g
-
   postgres:
     image: pgvector/pgvector:pg15
     container_name: owlynn_postgres
@@ -51,7 +34,6 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       - SEARXNG_URL=http://owlynn_searxng:8080
-      - STIRLING_PDF_URL=http://owlynn_stirling_pdf:8080
       - DATABASE_URL=postgresql+asyncpg://owlynn:owlynn_password@owlynn_postgres:5432/owlynn
       - SMALL_LLM_BASE_URL=http://host.docker.internal:1234/v1
       - CLOUD_LLM_BASE_URL=http://host.docker.internal:1234/v1
@@ -71,9 +53,6 @@ services:
 
 volumes:
   searxng_data:
-  stirling_tessdata:
-  stirling_configs:
-  stirling_logs:
   owlynn_data:
   owlynn_workspace:
   postgres_data:

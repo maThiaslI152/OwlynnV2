@@ -13,8 +13,8 @@ owner: ai-agent
 ## When this applies
 
 - Route: **`complex-cloud`** → DeepSeek V4 (`large-cloud`)
-- Node: `complex_llm` in [`src/agent/nodes/complex.py`](../../src/agent/nodes/complex.py)
-- Payload prep: [`prepare_cloud_payload()`](../../src/agent/nodes/complex_utils/cloud_payload.py)
+- Node: `complex_llm` in [`src/agent/nodes/complex.py`](../../src/agent/core/complex.py)
+- Payload prep: [`prepare_cloud_payload()`](../../src/agent/cloud/cloud_payload.py)
 
 Local fallback (`complex-default` / Qwen) uses a different path (LM Studio fold) and is not covered here.
 
@@ -66,7 +66,7 @@ Stable is intentionally placed **first** so an unchanged prefix can benefit from
 
 ### 2. Conversation body — two modes
 
-Controlled by [`has_tool_history()`](../../src/agent/nodes/complex_utils/cloud_payload.py):
+Controlled by [`has_tool_history()`](../../src/agent/cloud/cloud_payload.py):
 
 #### Mode A — No tool history (simple prior turn)
 
@@ -111,7 +111,7 @@ If `active_tokens > 85%` of `context_window`, [`auto_summarize`](../../src/agent
 | **Tool results** | `messages[]` with `role: tool` | Prior turns stay in history (Mode B) |
 | **Tool execution** | Local `tool_action` node | Never sent as schemas — only outputs as `ToolMessage` |
 
-[`_resolve_complex_tools()`](../../src/agent/nodes/complex.py) rebuilds the allowed tool list each turn; tools used earlier in the thread are re-included.
+[`_resolve_complex_tools()`](../../src/agent/core/complex.py) rebuilds the allowed tool list each turn; tools used earlier in the thread are re-included.
 
 **Per-turn web cap:** `complex.max_web_tool_rounds: 3` — after three assistant tool-calling rounds, the next invoke sets `tools=None` and forces a text-only synthesis answer.
 
@@ -162,7 +162,7 @@ From [DeepSeek context caching docs](https://api-docs.deepseek.com/guides/kv_cac
 - Billing: `prompt_cache_hit_tokens` (~10× cheaper input) vs `prompt_cache_miss_tokens`.
 - Optional `user` request field isolates cache buckets per logical user/conversation.
 
-Owlynn tracks hits in [`SessionCostTracker`](../../src/agent/cloud_cost_tracker.py) and surfaces them in `model_info.token_usage` and the cloud usage chip.
+Owlynn tracks hits in [`SessionCostTracker`](../../src/agent/cloud/cloud_cost_tracker.py) and surfaces them in `model_info.token_usage` and the cloud usage chip.
 
 ### What Owlynn does to **align** with cache hits
 
@@ -171,7 +171,7 @@ Owlynn tracks hits in [`SessionCostTracker`](../../src/agent/cloud_cost_tracker.
 | **`COMPLEX_PROMPT_STABLE` first** in system message | Stable tokens at start of prompt; still hit when volatile suffix changes |
 | **Volatile suffix separate** (date, memory, persona) | Only volatile portion is a miss; stable prefix can still hit |
 | **Full history on tool threads** (Mode B) | Turn 2+ appends new user message; prior messages unchanged → **strong prefix reuse** on tool-heavy chats |
-| **`thread_id` → API `user`** | Per-thread cache isolation ([`complex.py` `_invoke_cloud_path`](../../src/agent/nodes/complex.py)) |
+| **`thread_id` → API `user`** | Per-thread cache isolation ([`complex.py` `_invoke_cloud_path`](../../src/agent/core/complex.py)) |
 | **`reasoning_content` preserved** on tool-loop replay | API-compliant; keeps assistant message bytes stable for replay |
 | **Network test** | [`tests/test_deepseek_cache_network.py`](../../tests/test_deepseek_cache_network.py) asserts `prompt_cache_hit_tokens > 0` on repeated identical prefix |
 
@@ -195,7 +195,7 @@ Owlynn tracks hits in [`SessionCostTracker`](../../src/agent/cloud_cost_tracker.
 | Does Owlynn **support** DeepSeek cache telemetry? | **Yes** — reads and aggregates `prompt_cache_hit_tokens` / `prompt_cache_miss_tokens`. |
 | Is the payload **structured for cache-friendly prefixes**? | **Partially by design** — stable/volatile split + full history on tool loops. |
 | Does every turn get **100% cache hit**? | **No** — volatile context, cloud brief mode, trimming, and summarization intentionally change prefixes. |
-| Is Owlynn **API-compliant** for tool + thinking loops? | **Yes** — `reasoning_content` replay via [`message_to_deepseek_dict()`](../../src/agent/nodes/complex_utils/cloud_payload.py) (required to avoid 400s; also preserves loop structure for cache). |
+| Is Owlynn **API-compliant** for tool + thinking loops? | **Yes** — `reasoning_content` replay via [`message_to_deepseek_dict()`](../../src/agent/cloud/cloud_payload.py) (required to avoid 400s; also preserves loop structure for cache). |
 
 **Practical expectation:**
 
@@ -217,7 +217,7 @@ Owlynn tracks hits in [`SessionCostTracker`](../../src/agent/cloud_cost_tracker.
 ## Related
 
 - [`docs/architecture/DEEPSEEK_V4_INTEGRATION.md`](../architecture/DEEPSEEK_V4_INTEGRATION.md) — thinking mode, tool loops, cache pricing
-- [`docs/CLOUD-LLM-ARCHITECTURE.md`](../CLOUD-LLM-ARCHITECTURE.md) — payload path overview
+- [`docs/CLOUD-LLM-ARCHITECTURE.md`](../architecture/CLOUD-LLM-ARCHITECTURE.md) — payload path overview
 - [`docs/changes/cloud-usage-context-chip/CHANGELOG.md`](../changes/cloud-usage-context-chip/CHANGELOG.md) — session cost + context breakdown UI
 - [`docs/changes/web-search-synthesis-fix/CHANGELOG.md`](../changes/web-search-synthesis-fix/CHANGELOG.md) — web tool round caps
 

@@ -18,7 +18,6 @@ from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 from langchain_core.messages import AIMessage, HumanMessage
 
-
 # ── Constants ────────────────────────────────────────────────────────────
 
 VALID_ROUTES = [

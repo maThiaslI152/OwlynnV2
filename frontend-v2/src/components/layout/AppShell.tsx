@@ -38,6 +38,7 @@ import {
   resolveWorkspaceFileUrl,
   rewriteWorkspaceImageMarkdown,
 } from '../../lib/workspaceImageUrl'
+import { EventBus } from '../../lib/eventBus'
 import { ChatImageViewer } from '../chat/ChatImageViewer'
 import { ChatInteractiveChart } from '../chat/ChatInteractiveChart'
 import {
@@ -457,8 +458,6 @@ export function AppShell({
 
   const handleSelectGraphNode = useCallback(
     (node: GraphNode) => {
-      if (node.id === currentThreadId) return
-
       const nodeMode = (node.mode || 'normal') as 'normal' | 'study' | 'pentest'
       if (nodeMode !== activeMode) {
         handleModeSwitchRequest(nodeMode)
@@ -466,10 +465,16 @@ export function AppShell({
 
       void ensureGraphChatRegistered(node)
       setActiveBranchTitle(node.title || 'Thought')
-      onSelectChat(node.id)
-      toast.success(`Switched to "${node.title || 'Thought'}"`)
+      if (node.id !== currentThreadId) {
+        onSelectChat(node.id)
+        toast.success(`Switched to "${node.title || 'Thought'}"`)
+      }
+      if (viewLayout === 'mindmap') {
+        setViewLayout('split')
+      }
+      setTimeout(() => EventBus.emit('FOCUS_COMPOSER'), 60)
     },
-    [activeMode, currentThreadId, handleModeSwitchRequest, ensureGraphChatRegistered, onSelectChat],
+    [activeMode, currentThreadId, handleModeSwitchRequest, ensureGraphChatRegistered, onSelectChat, viewLayout],
   )
 
   const handleModeSwitchConfirm = useCallback(async () => {

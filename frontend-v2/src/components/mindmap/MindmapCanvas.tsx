@@ -1,13 +1,17 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react'
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import ForceGraph2D, { type ForceGraphMethods } from 'react-force-graph-2d'
-import { Sparkles, Shield, GraduationCap, Plus, RefreshCw, Maximize2, GitBranch, Trash2 } from 'lucide-react'
+import { Sparkles, Shield, GraduationCap, Plus, RefreshCw, Maximize2, GitBranch, Trash2, Edit3 } from 'lucide-react'
 import { fetchWithAuth } from '../../lib/localRunToken'
+import { EventBus } from '../../lib/eventBus'
 import { useAppStore } from '../../state/useAppStore'
 import toast from 'react-hot-toast'
 import {
   branchRowOpacity,
+  cleanDisplayTitle,
+  computeClusterHulls,
   createClusterCohesionForce,
   createDormancyRadialForce,
+  createNodeCollisionForce,
   groupBranchNodes,
   hexToRgba,
   linkIsDormant,
@@ -280,19 +284,81 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
     }
   }, [])
 
+  const [collapsedClusterIds, setCollapsedClusterIds] = useState<Set<string>>(new Set())
+
+  const toggleClusterCollapse = useCallback((clusterId: string) => {
+    setCollapsedClusterIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(clusterId)) {
+        next.delete(clusterId)
+      } else {
+        next.add(clusterId)
+      }
+      return next
+    })
+  }, [])
+
+  const handleRenameNode = useCallback(
+    async (nodeId: string, currentTitle: string) => {
+      const newTitle = window.prompt('Rename thought branch:', currentTitle)
+      if (!newTitle || !newTitle.trim() || newTitle.trim() === currentTitle) return
+      const trimmed = newTitle.trim()
+      try {
+        const res = await fetchWithAuth(`/api/graph/nodes/${encodeURIComponent(nodeId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: trimmed }),
+        })
+        if (!res.ok) throw new Error('Failed to rename node')
+        setGraphData((prev) => ({
+          ...prev,
+          nodes: prev.nodes.map((n) => (n.id === nodeId ? { ...n, title: trimmed } : n)),
+        }))
+        toast.success('Renamed branch')
+      } catch {
+        toast.error('Failed to rename branch')
+      }
+    },
+    [],
+  )
+
+  const activePathLinkIds = useMemo(() => {
+    const linkIds = new Set<string>()
+    if (!activeNodeId) return linkIds
+    let currId: string | null = activeNodeId
+    const visited = new Set<string>()
+    while (currId && !visited.has(currId)) {
+      visited.add(currId)
+      const parentLink = graphData.links.find((l) => {
+        const tId = typeof l.target === 'object' ? (l.target as GraphNode).id : l.target
+        return tId === currId && l.relation === 'branches_to'
+      })
+      if (parentLink) {
+        linkIds.add(String(parentLink.id))
+        const sId = typeof parentLink.source === 'object' ? (parentLink.source as GraphNode).id : parentLink.source
+        currId = typeof sId === 'string' ? sId : null
+      } else {
+        break
+      }
+    }
+    return linkIds
+  }, [activeNodeId, graphData.links])
+
   const applyOrganicForces = useCallback(() => {
     const fg = fgRef.current
     if (!fg) return
     const pentest = filterMode === 'pentest'
-    fg.d3Force('charge')?.strength(pentest ? -800 : -450)
-    fg.d3Force('link')?.distance(pentest ? 150 : 110)
+    fg.d3Force('charge')?.strength(pentest ? -800 : -350)
+    fg.d3Force('link')?.distance(pentest ? 150 : 95)
     if (pentest) {
       fg.d3Force('dormancyRadial', null)
       fg.d3Force('cluster', null)
+      fg.d3Force('collision', null)
       return
     }
     fg.d3Force('dormancyRadial', createDormancyRadialForce())
     fg.d3Force('cluster', createClusterCohesionForce())
+    fg.d3Force('collision', createNodeCollisionForce(38))
   }, [filterMode])
 
   // Fetch graph data from backend
@@ -363,6 +429,13 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
 
   useEffect(() => {
     void loadGraph()
+    const handleGraphChanged = () => {
+      void loadGraph()
+    }
+    EventBus.on('GRAPH_CHANGED', handleGraphChanged)
+    return () => {
+      EventBus.off('GRAPH_CHANGED', handleGraphChanged)
+    }
   }, [loadGraph])
 
   // Auto-focus when activeNodeId changes externally (new turn, branch picker, reload)
@@ -443,6 +516,8 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
   })
   const searching = Boolean(searchQuery.trim())
   const nodeById = new Map(filteredNodes.map((n) => [n.id, n]))
+  const filteredNodesRef = useRef<GraphNode[]>(filteredNodes)
+  filteredNodesRef.current = filteredNodes
   const branchGroups = groupBranchNodes(filteredNodes)
 
   const selectNodeById = useCallback(
@@ -598,6 +673,7 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
       if (data.node) {
         onSelectNode(data.node)
         void focusNode(data.node.id, { force: true })
+        setTimeout(() => EventBus.emit('FOCUS_COMPOSER'), 80)
       }
     },
     [activeMode, filterMode, focusNode, loadGraph, onSelectNode],
@@ -608,10 +684,10 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
       toast.error('Pentest graph threads must come from pentest engagement workflows')
       return
     }
-    const title = prompt('Enter title for new thread:', 'New Thread')
-    if (!title) return
+    const title = window.prompt ? window.prompt('Enter title for new thread:', 'New Thread') : 'New Thread'
+    if (title === null) return
     try {
-      await createThoughtNode(title)
+      await createThoughtNode(title || 'New Thread')
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to create thought thread'
       toast.error(message)
@@ -627,10 +703,10 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
       toast.error('Select a thread to branch from')
       return
     }
-    const title = prompt('Enter title for new thought branch:', 'Investigation')
-    if (!title) return
+    const title = window.prompt ? window.prompt('Enter title for new thought branch:', 'Investigation') : 'Investigation'
+    if (title === null) return
     try {
-      await createThoughtNode(title, activeNodeId)
+      await createThoughtNode(title || 'Investigation', activeNodeId)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to create thought node'
       toast.error(message)
@@ -671,12 +747,28 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
     [activeMode, activeNodeId, focusNode, graphData.nodes, loadGraph, onNewChat, onSelectNode],
   )
 
+  const handlePruneGraph = useCallback(async () => {
+    if (!window.confirm('Prune automated test threads and deduplicate identical questions?')) return
+    try {
+      setLoading(true)
+      const res = await fetchWithAuth('/api/graph/prune', { method: 'POST' })
+      if (!res.ok) throw new Error('Prune request failed')
+      const data = await res.json()
+      toast.success(`Pruned ${data.pruned_count ?? 0} cluttered test nodes`)
+      await loadGraph()
+    } catch {
+      toast.error('Failed to prune graph')
+    } finally {
+      setLoading(false)
+    }
+  }, [loadGraph])
+
   // ── 1. Coggle Style Organic Mindmap Renderer (Normal & Study Mode) ──
   const drawCoggleNode = (node: GraphNode, ctx: CanvasRenderingContext2D, globalScale: number, colorIdx: number) => {
     const isActive = node.id === activeNodeId
     const branchColor = COGGLE_COLORS[colorIdx % COGGLE_COLORS.length]
-    const label = node.title || 'Thought'
-    const fontSize = Math.max(13 / globalScale, 4.5)
+    const label = cleanDisplayTitle(node.title, 22)
+    const fontSize = Math.max(12 / globalScale, 5)
     const fade = nodeDisplayAlpha(node, { isActive, searching })
     const dormantLook = !searching && !isActive && (node.is_dormant || node.visual_mode === 'dormant')
     ctx.save()
@@ -686,14 +778,14 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
     const textWidth = ctx.measureText(label).width
     const paddingX = 14
     const paddingY = 6
-    const boxW = textWidth + paddingX * 2
+    const boxW = Math.max(textWidth + paddingX * 2, 70)
     const boxH = fontSize + paddingY * 2
     const radius = 8
 
     // Glowing aura if active
     if (isActive) {
       ctx.shadowColor = branchColor
-      ctx.shadowBlur = 16
+      ctx.shadowBlur = 18
     } else {
       ctx.shadowBlur = 0
     }
@@ -712,7 +804,7 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
     ctx.stroke()
     ctx.shadowBlur = 0
 
-    // Label text
+    // Label text (clean typography, no emojis)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = isActive ? '#ffffff' : dormantLook ? '#94a3b8' : '#e2e8f0'
@@ -783,8 +875,8 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
     // Body Label (Node Title)
     ctx.font = `600 11px system-ui, sans-serif`
     ctx.fillStyle = '#e2e8f0'
-    const title = node.title || 'Target / Port'
-    ctx.fillText(title.length > 18 ? title.slice(0, 17) + '…' : title, x + 10, y + headerHeight + 16)
+    const title = cleanDisplayTitle(node.title, 18)
+    ctx.fillText(title, x + 10, y + headerHeight + 16)
 
     // Port Pins (Left Input Pin & Right Output Pin)
     // Left input pin
@@ -829,7 +921,7 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
     [activeNodeId, filterMode, searching],
   )
 
-  // Custom background renderer for CAD grid in pentest mode
+  // Custom background renderer for CAD grid or soft pastel cluster hulls
   const drawBackground = useCallback(
     (ctx: CanvasRenderingContext2D) => {
       const isPentest = filterMode === 'pentest'
@@ -853,9 +945,53 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
           ctx.lineTo(2000, y)
           ctx.stroke()
         }
+      } else {
+        // Render soft pastel cluster hulls and sleek floating topic badges (no emojis)
+        const hulls = computeClusterHulls(filteredNodesRef.current, 40)
+        for (const hull of hulls) {
+          const colorKey = hull.clusterId || '0'
+          const idx = Math.abs(hashCode(colorKey))
+          const clusterColor = COGGLE_COLORS[idx % COGGLE_COLORS.length]
+
+          ctx.save()
+          // Soft pastel hull region
+          ctx.beginPath()
+          ctx.roundRect(hull.minX, hull.minY, hull.width, hull.height, 16)
+          ctx.fillStyle = hexToRgba(clusterColor, 0.04)
+          ctx.fill()
+          ctx.lineWidth = 1
+          ctx.setLineDash([4, 4])
+          ctx.strokeStyle = hexToRgba(clusterColor, 0.22)
+          ctx.stroke()
+          ctx.setLineDash([])
+
+          // Sleek Floating Topic Badge (Clean typography, strictly no emojis)
+          const badgeText = `TOPIC: ${hull.label.toUpperCase()} [${hull.nodes.length}]`
+          ctx.font = '600 10px monospace, system-ui, sans-serif'
+          const textWidth = ctx.measureText(badgeText).width
+          const badgeW = textWidth + 20
+          const badgeH = 22
+          const badgeX = hull.cx - badgeW / 2
+          const badgeY = hull.minY - badgeH / 2
+
+          ctx.beginPath()
+          ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6)
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.94)'
+          ctx.fill()
+          ctx.lineWidth = 1.2
+          ctx.strokeStyle = hexToRgba(clusterColor, 0.55)
+          ctx.stroke()
+          ctx.setLineDash([])
+
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.fillStyle = clusterColor
+          ctx.fillText(badgeText, hull.cx, badgeY + badgeH / 2)
+          ctx.restore()
+        }
       }
     },
-    [filterMode]
+    [filterMode],
   )
 
   return (
@@ -1091,6 +1227,28 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
             <GitBranch size={13} />
             New Branch
           </button>
+          {activeMode !== 'pentest' ? (
+            <button
+              type="button"
+              onClick={() => void handlePruneGraph()}
+              style={{
+                padding: '5px 10px',
+                fontSize: 11,
+                fontWeight: 600,
+                background: 'rgba(13, 26, 45, 0.95)',
+                color: '#94a3b8',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: 8,
+                cursor: 'pointer',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
+              }}
+              title="Prune test artifacts and deduplicate duplicate questions"
+            >
+              Clean Up
+            </button>
+          ) : null}
           <button
             onClick={() => void loadGraph()}
             style={{
@@ -1195,103 +1353,146 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
                 No branches match
               </div>
             ) : (
-              branchGroups.map((group) => (
-                <div key={group.id} data-testid={`cluster-group-${group.id}`}>
-                  {branchGroups.length > 1 || group.id !== '_ungrouped' ? (
-                    <div
-                      style={{
-                        padding: '6px 8px 2px',
-                        fontSize: 9,
-                        fontWeight: 600,
-                        color: '#64748b',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.04em',
-                      }}
-                    >
-                      {group.label}
-                    </div>
-                  ) : null}
-                  {group.nodes.map((node) => {
-                    const isActive = node.id === activeNodeId
-                    const allowDelete = activeMode !== 'pentest'
-                    const rowOpacity = branchRowOpacity(node, { isActive, searching })
-                    const dormant = Boolean(node.is_dormant || node.visual_mode === 'dormant')
-                    return (
+              branchGroups.map((group) => {
+                const isCollapsed = collapsedClusterIds.has(group.id)
+                return (
+                  <div key={group.id} data-testid={`cluster-group-${group.id}`}>
+                    {branchGroups.length > 1 || group.id !== '_ungrouped' ? (
                       <div
-                        key={node.id}
+                        onClick={() => toggleClusterCollapse(group.id)}
                         style={{
+                          padding: '6px 8px 4px',
+                          fontSize: 9,
+                          fontWeight: 700,
+                          color: '#94a3b8',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                          cursor: 'pointer',
                           display: 'flex',
-                          alignItems: 'stretch',
-                          gap: 2,
-                          marginBottom: 2,
-                          opacity: rowOpacity,
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          userSelect: 'none',
                         }}
                       >
-                        <button
-                          type="button"
-                          data-testid={`branch-option-${node.id}`}
-                          data-dormant={dormant ? 'true' : 'false'}
-                          onClick={() => void selectNodeById(node.id)}
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'flex-start',
-                            gap: 4,
-                            flex: 1,
-                            minWidth: 0,
-                            padding: '7px 8px',
-                            borderRadius: 6,
-                            border: isActive ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid transparent',
-                            background: isActive ? 'rgba(56, 189, 248, 0.12)' : 'transparent',
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: 11,
-                              fontWeight: isActive ? 600 : 500,
-                              color: isActive ? '#f1f5f9' : dormant && !searching ? '#94a3b8' : '#cbd5e1',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              width: '100%',
-                            }}
-                            title={node.title}
-                          >
-                            {node.title || 'Thought'}
-                            {dormant && !searching && !isActive ? ' · dormant' : ''}
-                          </span>
-                          {renderModePill(node.mode || 'normal')}
-                        </button>
-                        {allowDelete ? (
-                          <button
-                            type="button"
-                            data-testid={`delete-branch-${node.id}`}
-                            aria-label={`Delete ${node.title || 'thread'}`}
-                            onClick={() => void handleDeleteNode(node.id)}
+                        <span>{group.label}</span>
+                        <span style={{ fontSize: 9, color: '#64748b' }}>
+                          {isCollapsed ? `+ (${group.nodes.length})` : `− (${group.nodes.length})`}
+                        </span>
+                      </div>
+                    ) : null}
+                    {!isCollapsed &&
+                      group.nodes.map((node) => {
+                        const isActive = node.id === activeNodeId
+                        const allowDelete = activeMode !== 'pentest'
+                        const rowOpacity = branchRowOpacity(node, { isActive, searching })
+                        const dormant = Boolean(node.is_dormant || node.visual_mode === 'dormant')
+                        const displayTitle = cleanDisplayTitle(node.title, 26)
+                        return (
+                          <div
+                            key={node.id}
                             style={{
                               display: 'flex',
                               alignItems: 'center',
-                              justifyContent: 'center',
-                              width: 26,
-                              flexShrink: 0,
-                              border: 'none',
-                              borderRadius: 6,
-                              background: 'transparent',
-                              color: '#64748b',
-                              cursor: 'pointer',
+                              gap: 2,
+                              marginBottom: 2,
+                              opacity: rowOpacity,
                             }}
-                            title="Delete thread"
                           >
-                            <Trash2 size={12} />
-                          </button>
-                        ) : null}
-                      </div>
-                    )
-                  })}
-                </div>
-              ))
+                            <button
+                              type="button"
+                              data-testid={`branch-option-${node.id}`}
+                              data-dormant={dormant ? 'true' : 'false'}
+                              onClick={() => void selectNodeById(node.id)}
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'flex-start',
+                                gap: 4,
+                                flex: 1,
+                                minWidth: 0,
+                                padding: '7px 8px',
+                                borderRadius: 6,
+                                border: isActive ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid transparent',
+                                background: isActive ? 'rgba(56, 189, 248, 0.12)' : 'transparent',
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: isActive ? 600 : 500,
+                                  color: isActive ? '#f1f5f9' : dormant && !searching ? '#94a3b8' : '#cbd5e1',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                  width: '100%',
+                                }}
+                                title={node.title}
+                              >
+                                {displayTitle}
+                                {dormant && !searching && !isActive ? ' · dormant' : ''}
+                              </span>
+                              {renderModePill(node.mode || 'normal')}
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`rename-branch-${node.id}`}
+                              aria-label={`Rename ${node.title || 'thread'}`}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                void handleRenameNode(node.id, node.title || '')
+                              }}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: 24,
+                                height: 24,
+                                flexShrink: 0,
+                                border: 'none',
+                                borderRadius: 6,
+                                background: 'transparent',
+                                color: '#64748b',
+                                cursor: 'pointer',
+                              }}
+                              title="Rename thread"
+                            >
+                              <Edit3 size={11} />
+                            </button>
+                            {allowDelete ? (
+                              <button
+                                type="button"
+                                data-testid={`delete-branch-${node.id}`}
+                                aria-label={`Delete ${node.title || 'thread'}`}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  void handleDeleteNode(node.id)
+                                }}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 24,
+                                  height: 24,
+                                  flexShrink: 0,
+                                  border: 'none',
+                                  borderRadius: 6,
+                                  background: 'transparent',
+                                  color: '#64748b',
+                                  cursor: 'pointer',
+                                }}
+                                title="Delete thread"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            ) : null}
+                          </div>
+                        )
+                      })}
+                  </div>
+                )
+              })
             )}
           </div>
         </aside>
@@ -1313,8 +1514,9 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
               ctx.fillRect(node.x - 70, node.y - 38, 140, 76)
             } else {
               ctx.font = '500 13px system-ui, -apple-system, sans-serif'
-              const textWidth = ctx.measureText(node.title || 'Thought').width
-              const boxW = Math.max(textWidth + 28, 60)
+              const label = cleanDisplayTitle(node.title, 22)
+              const textWidth = ctx.measureText(label).width
+              const boxW = Math.max(textWidth + 28, 70)
               const boxH = 28
               ctx.beginPath()
               ctx.roundRect(node.x - boxW / 2, node.y - boxH / 2, boxW, boxH, 8)
@@ -1323,18 +1525,27 @@ export const MindmapCanvas: React.FC<MindmapCanvasProps> = ({
           }}
           onRenderFramePre={drawBackground}
           linkCurvature={0.25}
+          linkLineDash={(link: any) => (link.relation === 'branches_to' ? undefined : [4, 4])}
           linkColor={(link: GraphEdge) => {
+            const linkIdStr = String(link.id || '0')
+            if (activePathLinkIds.has(linkIdStr)) {
+              return '#38bdf8'
+            }
             const base =
               filterMode === 'pentest'
                 ? '#f59e0b'
-                : COGGLE_COLORS[Math.abs(hashCode(String(link.id || '0'))) % COGGLE_COLORS.length]
+                : COGGLE_COLORS[Math.abs(hashCode(linkIdStr)) % COGGLE_COLORS.length]
             const dormant = linkIsDormant(link, nodeById)
-            const alpha = filterMode === 'pentest' || searching ? 1 : dormant ? 0.22 : 0.85
+            const isBranch = link.relation === 'branches_to'
+            const alpha = filterMode === 'pentest' || searching ? 1 : dormant ? 0.22 : isBranch ? 0.9 : 0.45
             return hexToRgba(base, alpha)
           }}
           linkWidth={(link: GraphEdge) => {
+            const linkIdStr = String(link.id || '0')
+            if (activePathLinkIds.has(linkIdStr)) return 3.5
             if (filterMode === 'pentest') return 2
-            return linkIsDormant(link, nodeById) && !searching ? 1.2 : 2.5
+            if (link.relation === 'branches_to') return 2.5
+            return linkIsDormant(link, nodeById) && !searching ? 1.0 : 1.5
           }}
           linkDirectionalParticles={(link: GraphEdge) =>
             linkParticleCount({

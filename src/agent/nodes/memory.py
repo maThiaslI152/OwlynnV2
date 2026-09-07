@@ -1016,8 +1016,8 @@ async def memory_write_node(state: AgentState) -> AgentState:
         except Exception as e:
             logger.warning("[Memory] Failed to save enriched memory: %s", e)
 
-        # Knowledge Cache evaluation (runs concurrently or sequentially here)
-        await _evaluate_and_cache_knowledge(messages, mem0_uid, memory)
+        # Knowledge Cache evaluation (runs in background without holding up turn response)
+        asyncio.create_task(_evaluate_and_cache_knowledge(messages, mem0_uid, memory))
 
         # Auto-Cartographer: update thought node summary & link to related graph nodes
         if state.get("scenario_id") != "pentest":

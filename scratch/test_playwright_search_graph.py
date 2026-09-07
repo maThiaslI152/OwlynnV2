@@ -8,19 +8,21 @@ Playwright E2E Test:
 """
 
 import asyncio
+import json
 import os
 import sys
 import time
-import json
-import httpx
 from pathlib import Path
+
+import httpx
 from playwright.async_api import async_playwright
 
 FRONTEND_URL = "http://127.0.0.1:5173"
-BACKEND_URL = "http://127.0.0.1:8000"
-ARTIFACT_DIR = Path("/Users/winter/.gemini/antigravity/brain/239647bd-d60d-411c-839e-0c90efc38f4f")
-BRAVE_PATH = Path("/Volumes/KNV3_1TB/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")
-EXTENSION_DIR = Path("/Volumes/KNV3_1TB/OwlynnV2/browser-extension")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+EXTENSION_DIR = REPO_ROOT / "browser-extension"
+BRAVE_PATH = Path("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")
+if not BRAVE_PATH.exists():
+    BRAVE_PATH = Path("/Volumes/KNV3_1TB/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")
 
 async def main():
     print("=" * 80)
@@ -38,8 +40,8 @@ async def main():
     print(f"[BROWSER] Launching browser: {executable or 'Chromium default'}")
 
     args = [
-        f"--disable-extensions-except={str(EXTENSION_DIR)}",
-        f"--load-extension={str(EXTENSION_DIR)}",
+        f"--disable-extensions-except={EXTENSION_DIR!s}",
+        f"--load-extension={EXTENSION_DIR!s}",
         "--no-first-run",
         "--no-default-browser-check",
     ]

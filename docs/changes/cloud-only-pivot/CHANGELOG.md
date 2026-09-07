@@ -85,6 +85,6 @@ Pivoted OwlynnV2 from 3-tier model architecture (router → local Qwen → cloud
 
 ## Related
 
-- [`docs/changes/coherence-self-correction/CHANGELOG.md`](../coherence-self-correction/CHANGELOG.md) — R5 loop
+- [`docs/changes/coherence-self-correction/CHANGELOG.md`](../backbone-modernization/CHANGELOG.md) — R5 loop
 - [`docs/STATUS.md`](../../STATUS.md) — current project state
 - [`docs/architecture/DEEPSEEK_V4_INTEGRATION.md`](../../architecture/DEEPSEEK_V4_INTEGRATION.md) — DeepSeek V4 integration

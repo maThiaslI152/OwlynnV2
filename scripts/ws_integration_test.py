@@ -3,9 +3,10 @@
 
 import asyncio
 import json
-import websockets
-import time
 import sys
+import time
+
+import websockets
 
 THREAD_ID = "integration-test-2026-05-27"
 WS_URL = f"ws://127.0.0.1:8000/ws/chat/{THREAD_ID}"
@@ -126,7 +127,7 @@ async def main():
                 elif etype == "error":
                     print(f"  [ERROR] {event.get('content', '')}")
 
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 print("[TEST] Timeout waiting for events — assuming done.")
                 done = True
             except websockets.exceptions.ConnectionClosed:

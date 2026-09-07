@@ -212,7 +212,7 @@ Total: 18s → Suggests model swap or OOM pressure
    ps aux | awk '{printf "%6.1f MB  %s\n", $6/1024, $11}' | sort -rn | head -10
    ```
 
-3. Apply degradation ladder (from [PERFORMANCE_SLOS.md](../PERFORMANCE_SLOS.md)):
+3. Apply degradation ladder (from [PERFORMANCE_SLOS.md](../standards/PERFORMANCE_SLOS.md)):
    - If > 14 GB used: unload unified local model
    - If > 15 GB used: reduce context window to 50K tokens
    - If > 15.5 GB used: disable auto-summarize
@@ -238,7 +238,7 @@ Total: 18s → Suggests model swap or OOM pressure
 1. Measure end-to-end latency:
    - Browser DevTools → Network → WS tab
    - Note timestamp of first client message and last server response
-   - Compare against SLOs in [PERFORMANCE_SLOS.md](../PERFORMANCE_SLOS.md)
+   - Compare against SLOs in [PERFORMANCE_SLOS.md](../standards/PERFORMANCE_SLOS.md)
 
 2. Breakdown by phase:
    - **Router time**: time between client message and `router_info` event
@@ -301,10 +301,10 @@ Total: 18s → Suggests model swap or OOM pressure
 
 ## Known Fixes
 
-- **Memory budget defined**: See [PERFORMANCE_SLOS.md](../PERFORMANCE_SLOS.md) for full resource budget and degradation ladder.
-- **Latency targets**: Simple <2s, complex <8s, first token <3s, tool execution <5s. See [PERFORMANCE_SLOS.md](../PERFORMANCE_SLOS.md).
+- **Memory budget defined**: See [PERFORMANCE_SLOS.md](../standards/PERFORMANCE_SLOS.md) for full resource budget and degradation ladder.
+- **Latency targets**: Simple <2s, complex <8s, first token <3s, tool execution <5s. See [PERFORMANCE_SLOS.md](../standards/PERFORMANCE_SLOS.md).
 - **Fanless M4 Air**: No thermal throttling expected. If CPU > 95% sustained, investigate infinite loops or CPU-bound operations.
-- **SLO check commands**: Pre-commit quick check and pre-release full check documented in [PERFORMANCE_SLOS.md](../PERFORMANCE_SLOS.md).
+- **SLO check commands**: Pre-commit quick check and pre-release full check documented in [PERFORMANCE_SLOS.md](../standards/PERFORMANCE_SLOS.md).
 
 ## Related
 

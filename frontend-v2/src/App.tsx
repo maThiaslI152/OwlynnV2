@@ -29,6 +29,7 @@ import type { BrowserPageContext } from './lib/browserPageContext'
 import type { ChatMessage, ServerEvent } from './types/protocol'
 import toast from 'react-hot-toast'
 import { fetchWithAuth } from './lib/localRunToken'
+import { EventBus } from './lib/eventBus'
 
 interface ProjectChat {
   id: string
@@ -334,11 +335,6 @@ function App() {
 
         // Handle structured response (new format) or legacy array format
         const history: Array<{ type: string; content: string; tool_calls?: unknown[]; attachments?: Array<{ name: string; type: string; previewUrl: string }> }> = Array.isArray(data) ? data : (data.messages ?? [])
-        const status: string = Array.isArray(data) ? 'ok' : (data.status ?? 'ok')
-
-        if (status === 'no_checkpoint_data') {
-          toast('Chat history unavailable — this conversation may have been created before persistent storage was enabled', { duration: 5000 })
-        }
 
         for (const msg of history) {
           if (msg.type === 'ai' || msg.type === 'AIMessage') {
@@ -496,8 +492,19 @@ function App() {
             pendingTimeoutRef.current = null
         }
 
-        if (isIdleStatus && pendingId) {
+        const isExecutionEvent =
+          event.type === 'chunk' ||
+          event.type === 'router_decision' ||
+          event.type === 'tool_execution' ||
+          (event.type as string) === 'hitl_prompt' ||
+          event.type === 'coherence_retry_started'
+
+        if (isIdleStatus) {
             useAppStore.setState({ pendingCorrelationId: null })
+            if (pendingTimeoutRef.current) {
+                clearTimeout(pendingTimeoutRef.current)
+                pendingTimeoutRef.current = null
+            }
             
             // Fix stuck streaming cursors when backend crashes before finishing stream
             const store = useAppStore.getState()
@@ -515,11 +522,9 @@ function App() {
                     pushToolExecution({ ...tool, status: 'error' })
                 }
             })
-        } else if (!isIdleStatus && eventId && !pendingId) {
+        } else if (isExecutionEvent && eventId && !pendingId) {
             useAppStore.setState({ pendingCorrelationId: eventId })
             // Fallback: clear pendingCorrelationId after 120s of no meaningful WS activity
-            // This handles cases where status:idle or assistant.message is lost
-            // Don't reset on chunk events — only meaningful events reset the timer
             pendingTimeoutRef.current = setTimeout(() => {
                 const currentPending = useAppStore.getState().pendingCorrelationId
                 if (currentPending) {
@@ -582,6 +587,16 @@ function App() {
               clearTimeout(pendingTimeoutRef.current)
               pendingTimeoutRef.current = null
             }
+          }
+        } else if (event.type === 'chat_renamed' || event.type === 'graph_updated') {
+          const { chat_id, node_id, title } = event as any
+          const targetId = chat_id || node_id
+          if (targetId && title) {
+            if (targetId === currentThreadId) {
+              setOperatorNote(`Topic named: "${title}"`)
+            }
+            loadProjectsRef.current()
+            EventBus.emit('GRAPH_CHANGED')
           }
         } else if (event.type === 'safe_mode.changed') {
           setSafeMode(event.mode)

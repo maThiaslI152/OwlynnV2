@@ -55,14 +55,14 @@ if ! $FRONTEND_ONLY; then
   fi
 
   info "Running Python Linter (ruff)…"
-  if python -m ruff check --config pyproject.toml --force-exclude src/ tests/; then
+  if python -m ruff check --no-cache --config pyproject.toml --force-exclude src/ tests/; then
     pass "Ruff lint checks passed"
   else
     fail "Ruff lint checks failed"; EXIT_CODE=1
   fi
 
   info "Running Python Formatter Check (ruff format)…"
-  if python -m ruff format --check --config pyproject.toml --force-exclude src/ tests/; then
+  if python -m ruff format --no-cache --check --config pyproject.toml --force-exclude src/ tests/; then
     pass "Ruff format checks passed"
   else
     fail "Ruff format checks failed"; EXIT_CODE=1

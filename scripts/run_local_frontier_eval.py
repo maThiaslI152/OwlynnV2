@@ -19,6 +19,7 @@ import asyncio
 import base64
 import json
 import logging
+import mimetypes
 import os
 import random
 import re
@@ -26,7 +27,6 @@ import shutil
 import sys
 import tempfile
 import time
-import mimetypes
 import uuid
 from pathlib import Path
 
@@ -668,8 +668,8 @@ async def mem0_available() -> bool:
 async def check_vision_vlm_available() -> bool:
     """Return True when Qwen3-VL-4B (vision VLM) is loaded (or can be loaded) in LM Studio."""
     from src.agent.core.complex_utils.lm_studio_vision import (
-        is_vision_vlm_loaded,
         ensure_vision_vlm_loaded,
+        is_vision_vlm_loaded,
     )
 
     try:
@@ -965,7 +965,7 @@ async def wait_for_turn_complete(
         # Deadlock detector
         try:
             await asyncio.wait_for(page.evaluate("1"), timeout=2.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             print(
                 f"\n[EVAL] FAIL: Page deadlocked! Main thread is frozen (elapsed: {elapsed:.0f}s). Aborting test case."
             )
@@ -1017,7 +1017,7 @@ async def wait_for_turn_complete(
             hitl_resolves += await asyncio.wait_for(
                 resolve_hitl(page, expected_tools=expected_tools), timeout=25.0
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             print("\n[EVAL] HITL resolve timed out; continuing poll...")
             # Debug: log WS events received so far
             if not _debug_ws_logged and ws_log and since_ts:

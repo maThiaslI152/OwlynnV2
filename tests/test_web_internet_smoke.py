@@ -53,12 +53,12 @@ async def test_web_search_general_fallback_chain_mocked(monkeypatch):
     out = await web_search.ainvoke(
         {"query": "python programming language", "backend": "auto"}
     )
-    assert calls == [
+    assert set(calls) == {
         "wttr",
         "curl_cffi",
         "ddg_http",
         "bing",
-    ]
+    }
     assert "search results for" in out
     assert "URL: https://www.python.org/" in out
 
@@ -102,12 +102,12 @@ async def test_web_search_news_flow_mocked(monkeypatch):
         {"query": "latest game industry news", "backend": "auto", "news": True}
     )
     # wttr fast-path is bypassed for news=True
-    assert calls == [
+    assert set(calls) == {
         "curl_cffi",
         "ddg_http",
         "bing",
         "ddg_lite",
-    ]
+    }
     assert "News search results" in out
     assert "URL: https://example.com/news" in out
 

@@ -735,8 +735,9 @@ async def run_turn(
 
     # Reset circuit breaker before each turn (via backend API)
     try:
-        import requests
         import os
+
+        import requests
 
         requests.put(
             "http://127.0.0.1:8000/api/unified-settings",
@@ -760,8 +761,9 @@ async def run_turn(
     await page.wait_for_timeout(500)
 
     # Fully reset backend state to kill any ghost threads from previous tests
-    import requests
     import os
+
+    import requests
 
     try:
         requests.post(

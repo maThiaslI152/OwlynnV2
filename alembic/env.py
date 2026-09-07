@@ -1,21 +1,22 @@
 import asyncio
 from logging.config import fileConfig
 
+# this is the Alembic Config object, which provides
+# access to the values within the .ini file in use.
+from dotenv import load_dotenv
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 
-# this is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
-config = context.config
+load_dotenv()
+load_dotenv(".env.local")
 
 from src.models.db import DATABASE_URL
 
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
-# access to the values within the .ini file in use.
 config = context.config
+config.set_main_option("sqlalchemy.url", DATABASE_URL)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -23,7 +24,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 from src.models.base import Base
-from src.models.project import Project, Chat, KnowledgeFile
+from src.models.project import Chat, KnowledgeFile, Project
 from src.models.ui_template import UITemplate
 
 target_metadata = Base.metadata

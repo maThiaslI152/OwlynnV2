@@ -71,7 +71,7 @@ mypy:           Success: no issues found
 
 ## Related
 
-- [`docs/HITL.md`](../../HITL.md) — HITL system documentation
+- [`docs/HITL.md`](../../architecture/HITL.md) — HITL system documentation
 - [`docs/features/TOOLS.md`](../../features/TOOLS.md) — Tools reference
 - [`docs/features/MEMORY.md`](../../features/MEMORY.md) — Memory system
 - [`AGENTS.md`](../../../AGENTS.md) — Agent onboarding (learned rules)

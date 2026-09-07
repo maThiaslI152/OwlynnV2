@@ -422,12 +422,12 @@ async def api_get_history(thread_id: str):
         state = await agent.aget_state(config)
 
         if not state or not state.values:
-            logger.info("No checkpoint state for thread %s (no prior data)", thread_id)
-            return {"messages": [], "status": "no_checkpoint_data"}
+            logger.debug("No checkpoint state for thread %s (empty thread)", thread_id)
+            return {"messages": [], "status": "ok"}
 
         raw_messages = state.values.get("messages", [])
         if not raw_messages:
-            return {"messages": [], "status": "no_checkpoint_data"}
+            return {"messages": [], "status": "ok"}
 
         serialized = []
         for m in raw_messages:

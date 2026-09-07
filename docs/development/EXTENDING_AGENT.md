@@ -150,9 +150,9 @@ When changing core behavior, update:
 
 ## Related
 
-- [`docs/README.md`](README.md) — project documentation map
-- [`docs/AGENT_FLOW.md`](AGENT_FLOW.md) — node-by-node flow
-- [`docs/architecture/overview.md`](architecture/overview.md) — system architecture
+- [`docs/README.md`](../README.md) — project documentation map
+- [`docs/AGENT_FLOW.md`](../architecture/AGENT_FLOW.md) — node-by-node flow
+- [`docs/architecture/overview.md`](../architecture/overview.md) — system architecture
 
 ## Last updated
 

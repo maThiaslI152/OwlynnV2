@@ -227,7 +227,7 @@ INFO:langgraph.checkpoint.memory:Falling back to MemorySaver
 - **Profile update silently ignoring invalid keys**: Resolved — `POST /api/profile` now reports partial field failures. See [STATUS.md](../STATUS.md).
 - **`GET /api/unified-settings` regressed to 404**: Resolved — route was restored. If it recurs, check for route registration conflicts in `server.py`.
 - **`OPENAI_API_KEY` global side-effect**: Resolved — removed from global scope. See [STATUS.md](../STATUS.md).
-- **Chat title generation failing silently**: Known bug (BUG-4) — `generate_chat_title_router_llm` wrapped in try/except. See [BUG-ANALYSIS.md](../BUG-ANALYSIS.md).
+- **Chat title generation failing silently**: Known bug (BUG-4) — `generate_chat_title_router_llm` wrapped in try/except. See [BUG-ANALYSIS.md](README.md).
 
 ## Related
 

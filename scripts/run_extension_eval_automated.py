@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
+import argparse
 import asyncio
 import os
-import sys
-import argparse
 import subprocess
-import httpx
+import sys
 from pathlib import Path
+
+import httpx
 
 
 def kill_process_on_port(port: int):
@@ -162,14 +163,14 @@ async def main():
             backend_proc.terminate()
             try:
                 await asyncio.wait_for(backend_proc.wait(), timeout=5)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 backend_proc.kill()
 
         if frontend_proc and frontend_proc.returncode is None:
             frontend_proc.terminate()
             try:
                 await asyncio.wait_for(frontend_proc.wait(), timeout=5)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 frontend_proc.kill()
 
         # Double check cleanup

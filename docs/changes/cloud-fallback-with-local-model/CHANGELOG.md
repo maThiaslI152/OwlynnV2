@@ -93,6 +93,6 @@ Frontend shows blocking modal:
 
 ## Related
 
-- [`docs/PERFORMANCE_SLOS.md`](../../PERFORMANCE_SLOS.md) — memory budget
+- [`docs/PERFORMANCE_SLOS.md`](../../standards/PERFORMANCE_SLOS.md) — memory budget
 - [`docs/guides/lm_studio.md`](../../guides/lm_studio.md) — LM Studio setup
 - [`docs/STATUS.md`](../../STATUS.md) — project status

@@ -53,6 +53,10 @@ def setup_logging(level: int = logging.INFO) -> None:
     root.handlers.clear()
     root.addHandler(handler)
 
+    # Silence noisy low-level HTTP client logs (e.g. periodic health checks)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
     # ── 2. Audit log stdout handler (compact JSON) ─────────────────────────
     _setup_audit_stdout_handler(level)
 

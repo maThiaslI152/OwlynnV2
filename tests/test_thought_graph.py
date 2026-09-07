@@ -387,3 +387,29 @@ async def test_focus_search_overrides_node_cap(graph_mgr):
     )
     ids = {n["id"] for n in graph["nodes"]}
     assert "om-focus-target" in ids
+
+
+def test_clean_topic_title_sanitization():
+    from src.memory.thought_graph import clean_topic_title
+
+    # Strips eval nonces and bracketed noise
+    assert (
+        clean_topic_title(
+            "what is the capital city of Thailand [eval-nonce=ae0fdd0c36]"
+        )
+        == "Capital city of Thailand"
+    )
+    # Strips conversational prefixes and trailing question marks
+    assert clean_topic_title("can you please explain TCP vs UDP?") == "TCP vs UDP"
+    assert (
+        clean_topic_title("tell me about PostgreSQL performance")
+        == "PostgreSQL performance"
+    )
+    assert (
+        clean_topic_title("how to optimize pgvector", max_chars=30)
+        == "Optimize pgvector"
+    )
+    # Strips emojis and special unicode symbols
+    assert clean_topic_title("🌍 Geography and Travel 🚀") == "Geography and Travel"
+    # Truncation with ellipsis
+    assert len(clean_topic_title("A" * 50, max_chars=20)) <= 20

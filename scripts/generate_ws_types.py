@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+
 from pydantic import TypeAdapter
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -16,9 +17,9 @@ def main():
 
     sys.path.insert(0, str(ROOT_DIR))
 
-    from src.api.ws.schemas import ServerEvent, ClientEvent
-
     from pydantic import BaseModel
+
+    from src.api.ws.schemas import ClientEvent, ServerEvent
 
     class ProtocolEvents(BaseModel):
         server: ServerEvent

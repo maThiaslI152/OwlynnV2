@@ -38,7 +38,7 @@ memory_inject_lite → router → memory_retrieve → …
 
 Caches the lite bundle for 5 minutes (TTL configurable).
 
-See [memory-vision-screen-roadmap.md](guides/memory-vision-screen-roadmap.md) for the full 3-phase arc (memory, vision proxy, screen assist).
+See [memory-vision-screen-roadmap.md](../archive/guides/memory-vision-screen-roadmap.md) for the full 3-phase arc (memory, vision proxy, screen assist).
 
 ## Memory Write Flow
 

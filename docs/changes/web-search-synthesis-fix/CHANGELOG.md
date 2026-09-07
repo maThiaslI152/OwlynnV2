@@ -156,11 +156,11 @@ Example synthesis log line:
 
 ## Related
 
-- [`docs/WEB_SEARCH.md`](../../WEB_SEARCH.md) — web tool behavior
-- [`docs/HITL.md`](../../HITL.md) — router HITL / scope clarify
-- [`docs/CLOUD-LLM-ARCHITECTURE.md`](../../CLOUD-LLM-ARCHITECTURE.md) — DeepSeek path
+- [`docs/WEB_SEARCH.md`](../../features/WEB_SEARCH.md) — web tool behavior
+- [`docs/HITL.md`](../../architecture/HITL.md) — router HITL / scope clarify
+- [`docs/CLOUD-LLM-ARCHITECTURE.md`](../../architecture/CLOUD-LLM-ARCHITECTURE.md) — DeepSeek path
 - [`docs/debugging/agent-graph.md`](../../debugging/agent-graph.md) — graph debugging
-- [`docs/BUG-TRACKER.md`](../../BUG-TRACKER.md) — BUG-13 entry
+- [`docs/BUG-TRACKER.md`](../../archive/BUG-TRACKER.md) — BUG-13 entry
 
 ## Last updated
 

@@ -25,14 +25,13 @@ from playwright.async_api import Page, async_playwright
 
 # ── Configuration ────────────────────────────────────────────────────────────
 BASE_URL = os.getenv("OWLYNN_EVAL_BASE_URL", "http://127.0.0.1:5173")
-API_URL = os.getenv("OWLYNN_EVAL_API_URL", "http://127.0.0.1:8000")
-BRAVE_PATH = Path(
-    "/Volumes/KNV3_1TB/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
-)
-EXTENSION_DIR = Path("/Volumes/KNV3_1TB/OwlynnV2/browser-extension")
-
-SCREENSHOT_DIR = Path("/Volumes/KNV3_1TB/OwlynnV2/assets/mindmap_e2e_screenshots")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+EXTENSION_DIR = REPO_ROOT / "browser-extension"
+SCREENSHOT_DIR = REPO_ROOT / "assets/mindmap_e2e_screenshots"
 SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
+BRAVE_PATH = Path("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")
+if not BRAVE_PATH.exists():
+    BRAVE_PATH = Path("/Volumes/KNV3_1TB/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")
 
 TURN_TIMEOUT_S = 180  # Local synthesis path should complete within 3 min
 MIN_RESPONSE_CHARS = 30
@@ -693,7 +692,7 @@ async def wait_for_turn(
         # Ensure page is still responsive
         try:
             await asyncio.wait_for(page.evaluate("1"), timeout=3.0)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return {"completed": False, "reason": "page_deadlocked", "elapsed": elapsed}
 
         # Resolve HITL if any

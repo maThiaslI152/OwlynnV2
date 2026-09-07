@@ -27,11 +27,16 @@ _TEMPORAL_PHRASES_RE = re.compile(
     re.IGNORECASE,
 )
 _EVAL_TAG_RE = re.compile(r"\[eval-nonce=[^\]]+\]|\[Attached[^\]]+\]", re.IGNORECASE)
+_CONVERSATIONAL_PREFIX_RE = re.compile(
+    r"^(can you (please )?|could you (please )?|please )?(search the web (for|about)|search for|look up|find (information about|out about)|tell me (about|the))\s+",
+    re.IGNORECASE,
+)
 
 
 def _clean_query_text(text: str) -> str:
-    """Strip eval nonces, attachment tags, and collapse extra whitespace."""
+    """Strip eval nonces, attachment tags, conversational prefixes, and collapse extra whitespace."""
     cleaned = _EVAL_TAG_RE.sub("", text).strip()
+    cleaned = _CONVERSATIONAL_PREFIX_RE.sub("", cleaned).strip()
     return " ".join(cleaned.split())
 
 
@@ -176,7 +181,7 @@ def build_tool_first_web_search_message(messages: list) -> AIMessage:
         tool_calls=[
             {
                 "name": "web_search",
-                "args": {"query": query, "focus_query": query},
+                "args": {"query": query},
                 "id": call_id,
                 "type": "tool_call",
             }

@@ -49,8 +49,8 @@ src/api/routes/files.py            # Tool discovery (GET /api/tools)
 
 | Tool | Description |
 |------|-------------|
-| `web_search` | Search via SearXNG/DDG/Bing. Supports `focus_query` for reranking |
-| `fetch_webpage` | Fetch URL content. Embedding-ranked excerpts with `focus_query` |
+| `web_search` | Search via SearXNG/DDG/Bing. Supports `rerank_context` for reranking |
+| `fetch_webpage` | Fetch URL content. Embedding-ranked excerpts with `rerank_context` |
 | `deep_research` | Exhaustive search and async concurrent crawling via Crawl4AI. Outputs `<web_context>`-sandboxed Markdown. Uses Web RAG if output exceeds length thresholds. |
 
 ### Toolbox: `file_ops`
@@ -340,8 +340,8 @@ All other tools auto-approve. Dangerous shell patterns (`rm -rf`, `sudo`, etc.) 
 
 ## Related
 
-- [`docs/API_REFERENCE.md`](API_REFERENCE.md) — REST endpoint reference
-- [`docs/architecture/overview.md`](architecture/overview.md) — system architecture
+- [`docs/API_REFERENCE.md`](../development/API_REFERENCE.md) — REST endpoint reference
+- [`docs/architecture/overview.md`](../architecture/overview.md) — system architecture
 
 ## Last updated
 

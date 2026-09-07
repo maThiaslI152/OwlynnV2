@@ -92,6 +92,6 @@ Manual: attach a PDF, ask to study it — one tool card (success), no duplicate 
 
 ## Related docs
 
-- [`docs/CHAT_PROTOCOL.md`](../../CHAT_PROTOCOL.md) — `chunk` suppression rules, `tool_execution` status derivation
-- [`docs/TOOLS.md`](../../TOOLS.md) — `read_workspace_file` filename normalization
+- [`docs/CHAT_PROTOCOL.md`](../../development/CHAT_PROTOCOL.md) — `chunk` suppression rules, `tool_execution` status derivation
+- [`docs/TOOLS.md`](../../debugging/TOOLS.md) — `read_workspace_file` filename normalization
 - [`docs/debugging/tools.md`](../../debugging/tools.md) — false ERROR diagnostic row

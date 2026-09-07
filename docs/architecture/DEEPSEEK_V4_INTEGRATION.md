@@ -18,7 +18,7 @@ Official references:
 - [Chat Completion API](https://api-docs.deepseek.com/api/create-chat-completion)
 - [Tool calls](https://api-docs.deepseek.com/guides/tool_calls)
 
-Related Owlynn docs: [`CLOUD-LLM-ARCHITECTURE.md`](../CLOUD-LLM-ARCHITECTURE.md), [`CHAT_PROTOCOL.md`](../CHAT_PROTOCOL.md)
+Related Owlynn docs: [`CLOUD-LLM-ARCHITECTURE.md`](CLOUD-LLM-ARCHITECTURE.md), [`CHAT_PROTOCOL.md`](../development/CHAT_PROTOCOL.md)
 
 ---
 
@@ -31,7 +31,7 @@ Related Owlynn docs: [`CLOUD-LLM-ARCHITECTURE.md`](../CLOUD-LLM-ARCHITECTURE.md)
 - **DeepSeek V4** (`models.cloud`): primary complex workhorse on route `complex-cloud` (default when cloud available).
 - The router can emit an `execution_plan` JSON block injected into the cloud system prompt.
 
-Entry points: [`src/agent/llm.py`](../../src/agent/llm.py) (`get_cloud_llm`), [`src/agent/nodes/complex.py`](../../src/agent/nodes/complex.py) (`complex_llm_node`), [`src/agent/nodes/router.py`](../../src/agent/nodes/router.py).
+Entry points: [`src/agent/llm.py`](../../src/agent/llm.py) (`get_cloud_llm`), [`src/agent/nodes/complex.py`](../../src/agent/core/complex.py) (`complex_llm_node`), [`src/agent/nodes/router.py`](../../src/agent/routing/router.py).
 
 ### 2. Vision-to-text proxy (Gemma 4 E2B)
 
@@ -39,15 +39,15 @@ DeepSeek V4 is **text-only**. Images never go to the API as multimodal input.
 
 When `route == complex-cloud` and the user attached images:
 
-1. [`vision_proxy.py`](../../src/agent/nodes/complex_utils/vision_proxy.py) runs the unified local model Gemma 4 E2B (`models.small`, lazy via `vision_model_manager.py`).
-2. Default mode: natural-language prompts → [`vision_qwen3vl.py`](../../src/agent/nodes/complex_utils/vision_qwen3vl.py) parses text/UI into structured blocks; [`vision_schema.py`](../../src/agent/nodes/complex_utils/vision_schema.py) formats `[Image content transcribed by vision sensor]` text.
+1. [`vision_proxy.py`](../../src/integrations/stirling_pdf.py) runs the unified local model Gemma 4 E2B (`models.small`, lazy via `vision_model_manager.py`).
+2. Default mode: natural-language prompts → [`vision_qwen3vl.py`](../../src/integrations/stirling_pdf.py) parses text/UI into structured blocks; [`vision_schema.py`](../../src/integrations/stirling_pdf.py) formats `[Image content transcribed by vision sensor]` text.
 3. DeepSeek receives a normal text conversation (no `image_url`).
 
 On proxy failure, the code retries with a text-only prompt (no local multimodal fallback).
 
 ### 3. Cloud path security
 
-Before any DeepSeek call on `complex-cloud`, [`prepare_cloud_payload()`](../../src/agent/nodes/complex_utils/cloud_payload.py):
+Before any DeepSeek call on `complex-cloud`, [`prepare_cloud_payload()`](../../src/agent/cloud/cloud_payload.py):
 
 1. **Anonymization** — deterministic SHA-256 placeholders for PII/paths/emails.
 2. **Cloud brief** (first turn only) — compact HITL summary when no tool history; full anonymized history on tool-loop turns.
@@ -68,18 +68,18 @@ Routes are **`simple | complex-cloud`** (cloud-primary; legacy `complex-default`
 
 Uploaded text/code/CSV files are inlined into prompts via [`build_message_content()`](../../src/api/shared.py) (1M window).
 
-Cloud tool calls use raw OpenAI client via [`cloud_invoke.py`](../../src/agent/nodes/complex_utils/cloud_invoke.py) with `strict=True` on `/v1`, falling back to `/beta` on schema errors. [`message_to_deepseek_dict()`](../../src/agent/nodes/complex_utils/cloud_payload.py) preserves `reasoning_content` on tool-loop replay.
+Cloud tool calls use raw OpenAI client via [`cloud_invoke.py`](../../src/agent/cloud/cloud_invoke.py) with `strict=True` on `/v1`, falling back to `/beta` on schema errors. [`message_to_deepseek_dict()`](../../src/agent/cloud/cloud_payload.py) preserves `reasoning_content` on tool-loop replay.
 
 ### 6. What Owlynn sends (thinking config)
 
-Per-request via [`resolve_cloud_thinking_config()`](../../src/agent/nodes/complex_utils/cloud_payload.py):
+Per-request via [`resolve_cloud_thinking_config()`](../../src/agent/cloud/cloud_payload.py):
 
 ```yaml
 extra_body.thinking.type: enabled | disabled   # NOT legacy thinking_mode
 reasoning_effort: high | max                   # top-level when thinking enabled
 ```
 
-Profile: `cloud_thinking_mode` (auto|always|never), `cloud_reasoning_effort`, `cloud_model_tier` (flash|pro). UI: [`CloudSettingsPanel.tsx`](../../frontend-v2/src/components/CloudSettingsPanel.tsx).
+Profile: `cloud_thinking_mode` (auto|always|never), `cloud_reasoning_effort`, `cloud_model_tier` (flash|pro). UI: [`CloudSettingsPanel.tsx`](../../frontend-v2/src/components/shared/CloudSettingsPanel.tsx).
 
 Local API key for dev/tests: copy [`.env.local.example`](../../.env.local.example) → `.env.local` (gitignored); loaded by [`start.sh`](../../start.sh) after `.env`.
 
@@ -106,7 +106,7 @@ Local API key for dev/tests: copy [`.env.local.example`](../../.env.local.exampl
 | Brief / vision local caches | Done — process-local TTL caches |
 | Brief invalidation on memory write | Done — `invalidate_brief_cache()` from `memory_write_node` |
 | Network prefix cache test | [`tests/test_deepseek_cache_network.py`](../../tests/test_deepseek_cache_network.py) (`@pytest.mark.network`) |
-| V4 chat matrix (flash/pro × thinking) | [`tests/test_deepseek_v4_chat_matrix_network.py`](../../tests/test_deepseek_v4_chat_matrix_network.py) — see [testing guide](../guides/deepseek-v4-testing.md) |
+| V4 chat matrix (flash/pro × thinking) | [`tests/test_deepseek_v4_chat_matrix_network.py`](../../tests/test_deepseek_v4_chat_matrix_network.py) — see [testing guide](../archive/guides/deepseek-v4-testing.md) |
 | Multi-turn cloud brief regression | `tests/test_cloud_brief.py::test_brief_preserves_user_task_after_assistant_turn` |
 
 ---

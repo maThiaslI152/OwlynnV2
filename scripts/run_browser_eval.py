@@ -4,16 +4,17 @@ Playwright-based Browser Evaluation Script for Owlynn V2.
 Fulfills US-1 and US-2 requirements to execute a real conversation test run.
 """
 
-import asyncio
 import argparse
+import asyncio
 import importlib.util
-import sys
-import uuid
-import time
 import json
 import os
-import httpx
+import sys
+import time
+import uuid
 from pathlib import Path
+
+import httpx
 from playwright.async_api import async_playwright
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

@@ -29,8 +29,8 @@
 | I want to… | Read | Edit |
 |------------|------|------|
 | Change routing / model selection | [`docs/development/EXTENDING_AGENT.md`](docs/development/EXTENDING_AGENT.md) | `src/agent/routing/`, `src/agent/core/tool_first_web.py`, `src/config/defaults.yaml` |
-| Change LLM provider (LM Studio / Ollama / Cloud) | [`docs/guides/lm_studio.md`](docs/guides/lm_studio.md) | `src/config/defaults.yaml`, `src/agent/llm.py` |
-| Change PDF intake / OCR | [`docs/guides/dev-startup.md`](docs/guides/dev-startup.md) | `src/pdf/intake.py`, `src/integrations/stirling_pdf.py`, `docker-compose.yml` |
+| Change LLM provider (llama.cpp / Ollama / Cloud) | [`docs/guides/llm_setup.md`](docs/guides/llm_setup.md) | `src/config/defaults.yaml`, `src/agent/llm.py` |
+| Change PDF intake / OCR | [`docs/guides/dev-startup.md`](docs/guides/dev-startup.md) | `src/pdf/intake.py`, `src/api/file_processor.py` |
 | Add or change a tool | [`docs/features/TOOLS.md`](docs/features/TOOLS.md) | `src/tools/`, `src/tools/registry.py`, `src/agent/tool_sets.py` |
 | Change WebSocket events / protocol | [`docs/development/CHAT_PROTOCOL.md`](docs/development/CHAT_PROTOCOL.md) | `src/api/ws/handler.py`, `frontend-v2/src/` |
 | Fix memory / context injection | [`docs/features/MEMORY.md`](docs/features/MEMORY.md) | `src/agent/nodes/memory.py`, `src/memory/` |
@@ -41,9 +41,9 @@
 | Debug a symptom | [`docs/debugging/README.md`](docs/debugging/README.md) | Follow symptom → file table |
 | Change cloud reasoning / anonymization | [`docs/architecture/CLOUD-LLM-ARCHITECTURE.md`](docs/architecture/CLOUD-LLM-ARCHITECTURE.md) | `src/agent/core/complex*.py`, `src/agent/cloud/` |
 | Change Eco-Mode / battery throttling | — | `src/api/power_monitor.py`, `src/agent/routing/router.py`, `src/api/ws/handler.py` |
-| Change idle resource management | — | `src/api/idle_manager.py`, `src/api/server.py`, `src/pdf/intake.py` |
+| Change idle resource management | — | `src/api/idle_manager.py`, `src/api/server.py` |
 | Run or configure the app | [`docs/guides/dev-startup.md`](docs/guides/dev-startup.md) | `start.sh`, `setup.sh`, `.env` |
-| Change local LLM server / speculative decoding | [`docs/guides/lm_studio.md`](docs/guides/lm_studio.md), [`docs/technical/model-quirks-and-routing.md`](docs/technical/model-quirks-and-routing.md) | `scripts/run_llama_server.sh`, `scripts/setup_llama_cpp.sh`, `src/config/defaults.yaml` |
+| Change local LLM server / speculative decoding | [`docs/guides/llm_setup.md`](docs/guides/llm_setup.md), [`docs/technical/model-quirks-and-routing.md`](docs/technical/model-quirks-and-routing.md) | `scripts/run_llama_server.sh`, `scripts/setup_llama_cpp.sh`, `src/config/defaults.yaml` |
 | Run CI / tests / evaluation | [`docs/standards/EVALUATION.md`](docs/standards/EVALUATION.md) | `scripts/ci.sh`, `scripts/run_*_eval.py` |
 | Change mode system (Normal/Study/Pentest) | [`docs/features/MODES.md`](docs/features/MODES.md) | `frontend-v2/src/components/ModeSwitcher.tsx`, `src/api/ws/handler.py` |
 | Change study tools / courses | [`docs/features/STUDY.md`](docs/features/STUDY.md) | `src/tools/study_tools.py`, `src/api/routes/study.py`, `skills/` |
@@ -87,13 +87,14 @@
 - **Auth & Boundaries**: `/v1/chat/completions` requires token verification; web fetches wrapped in `<web_context>`; SSRF protection on downloads; scope guard blocks destructive commands (`rm -rf /`, `mkfs`, etc.).
 
 ### Architecture & Resilience
-- **Host macOS Only**: FastAPI backend runs natively on host macOS for screen assist/tmux direct access (never containerize the Python backend). Supporting services (Postgres, StirlingPDF) run in Docker/Podman.
+- **Host macOS Only**: FastAPI backend runs natively on host macOS for screen assist/tmux direct access (never containerize the Python backend). Supporting services (Postgres) run in Docker/Podman.
 - **Fault-Isolated Execution**: Tool executions and WebSocket event loops are wrapped in try/except; rotating crash logs saved to `~/.owlynn/logs/crash.log`.
 - **UI & Error Handling**: Surface network/API failures visibly via toasts (e.g. `react-hot-toast`); clean `dist/` before Electron build.
 - **Evaluation Truth**: Use WebSocket `idle` status event as definitive turn completion, never DOM polling.
 
 ## Recent Milestones
 
+- **2026-08-26:** Native In-Process PDF & Docling Intake: Completely removed StirlingPDF container and client, unified document intake on native PyMuPDF & in-project Docling models (`.models/docling/`).
 - **2026-08-26:** In-Project llama.cpp b9553 with lossless MTP draft speculative decoding (~88 → ~180 tok/s), author sampling tuning (top_p 0.95, top_k 64, repeat_penalty 1.1), automated background startup in start.sh.
 - **2026-08-26:** E2E Topic Drift latency optimizations: fast in-memory exact cache (<1ms), clean pronoun expansion for tool-first web, multi-turn history trimming (150 chars), simple route temperature & token budget tuning.
 - **2026-08-26:** Usable multi-turn chat: tool-first sticky phase cleanup, list/read short-circuit, Postgres memory lifecycle docs, Podman 4GB.

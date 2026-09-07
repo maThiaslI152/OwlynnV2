@@ -97,6 +97,34 @@ async def api_create_node(body: dict[str, Any]) -> dict[str, Any]:
                 weight=1.0,
                 auto_generated=False,
             )
+            # Fork conversation checkpoint so the new branch inherits history
+            try:
+                from src.api.server import app
+
+                agent = getattr(getattr(app, "state", None), "agent", None)
+                if agent:
+                    parent_state = await agent.aget_state(
+                        {"configurable": {"thread_id": parent_id}}
+                    )
+                    if parent_state and parent_state.values:
+                        parent_values = dict(parent_state.values)
+                        if parent_values.get("messages"):
+                            await agent.aupdate_state(
+                                {"configurable": {"thread_id": node_id}},
+                                parent_values,
+                            )
+                            logger.info(
+                                "[graph_api] Forked %d messages from parent thread %s to branch %s",
+                                len(parent_values["messages"]),
+                                parent_id,
+                                node_id,
+                            )
+            except Exception as fork_err:
+                logger.warning(
+                    "[graph_api] Failed to fork checkpoint from parent thread %s: %s",
+                    parent_id,
+                    fork_err,
+                )
 
         return {"status": "ok", "node": node}
     except HTTPException:
@@ -173,4 +201,15 @@ async def api_create_edge(body: dict[str, Any]) -> dict[str, Any]:
         return {"status": "ok", "edge": edge}
     except Exception as e:
         logger.error("[graph_api] Failed to create edge: %s", e)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/prune")
+async def api_prune_graph_data() -> dict[str, Any]:
+    """Prune test probe nodes and deduplicate identical query nodes."""
+    try:
+        pruned = await thought_graph_manager.prune_test_and_duplicate_nodes()
+        return {"status": "ok", "pruned_count": pruned}
+    except Exception as e:
+        logger.error("[graph_api] Prune failed: %s", e)
         raise HTTPException(status_code=500, detail=str(e))

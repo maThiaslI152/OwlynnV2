@@ -224,8 +224,8 @@ Expected message sequence for a normal chat:
 - **WebSocket transport regression tests**: Added in Phase 1 — tests cover malformed JSON, lifecycle callbacks, send-gating, disconnect cleanup. See [STATUS.md](../STATUS.md).
 - **Component testability**: Components refactored to accept optional `bridge` prop for testing without Tauri globals.
 - **Browser API polyfills**: `vitest.config.ts` setup file provides `crypto.subtle`, `URL.createObjectURL`, `navigator.clipboard`.
-- **Stale closure patterns**: Known concern from browser audit — `useCallback` with complex dependency chains. See [BUG-ANALYSIS.md](../BUG-ANALYSIS.md) section "Concerns".
-- **Silent error handling**: Known concern — multiple try/catch blocks swallow errors in chat title generation, profile updates. See [BUG-ANALYSIS.md](../BUG-ANALYSIS.md).
+- **Stale closure patterns**: Known concern from browser audit — `useCallback` with complex dependency chains. See [BUG-ANALYSIS.md](README.md) section "Concerns".
+- **Silent error handling**: Known concern — multiple try/catch blocks swallow errors in chat title generation, profile updates. See [BUG-ANALYSIS.md](README.md).
 
 ## Related
 

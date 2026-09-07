@@ -10,10 +10,10 @@ from src.agent.core.complex import (
     complex_llm_node,
 )
 from src.agent.core.complex_prompt import (
+    _LOCAL_HTML_CHART_GUIDANCE,
     COMPLEX_TOOL_GUIDANCE_LOCAL_SYNTHESIS,
     COMPLEX_TOOL_GUIDANCE_NO_WEB,
     COMPLEX_TOOL_GUIDANCE_WEB_LOCAL,
-    _LOCAL_HTML_CHART_GUIDANCE,
 )
 
 

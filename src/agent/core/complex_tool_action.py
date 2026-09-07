@@ -265,8 +265,30 @@ async def complex_tool_action_node(state: AgentState) -> AgentState:
     nudged = apply_fetch_retry_nudge(processed_delta)
     nudged = apply_web_search_answer_nudge(nudged)
 
+    consecutive_errors = state.get("_consecutive_tool_errors") or 0
+    had_error = any("Error" in getattr(m, "content", "") for m in processed_delta)
+    if had_error:
+        consecutive_errors += 1
+    else:
+        consecutive_errors = 0
+
+    if consecutive_errors >= 2:
+        from langchain_core.messages import SystemMessage
+
+        nudged.append(
+            SystemMessage(
+                content="[SYSTEM]: You have failed to use tools correctly multiple times in a row. "
+                "STOP trying to call tools. Answer the user directly with the information you "
+                "currently have, or explain the technical failure."
+            )
+        )
+        logger.warning(
+            "[complex_tool_action] Tool retry death spiral averted. Injecting system boundary."
+        )
+
     return {
         "messages": nudged,
         "pending_tool_calls": False,
         "execution_approved": None,
+        "_consecutive_tool_errors": consecutive_errors,
     }

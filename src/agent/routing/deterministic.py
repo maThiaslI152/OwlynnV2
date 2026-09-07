@@ -634,66 +634,6 @@ async def check_deterministic_bypasses(
             "scenario_id": None,
         }
 
-    # ── 2.4. Short trivia / no-tool Q&A → simple (skip tool-schema prefill)
-    if (
-        len(user_text) < 220
-        and not _has_tool_history(state)
-        and not _user_wants_file_work(user_text)
-        and not _user_wants_data_viz(user_text)
-        and not _user_wants_screen_assist(user_text)
-        and not (web_on and any(hint in user_lower for hint in _WEBISH_HINTS))
-        and (
-            _is_simple_informational_query(user_text)
-            or (
-                len(user_text) < 160
-                and any(
-                    hint in user_lower
-                    for hint in (
-                        "explain how",
-                        "explain the",
-                        "explain what",
-                        "what is the difference",
-                        "pros and cons",
-                        "compare ",
-                        " vs ",
-                        " vs. ",
-                    )
-                )
-            )
-        )
-    ):
-        route = "simple"
-        budget = 128
-        metadata = _build_router_metadata(
-            route,
-            confidence=0.92,
-            reasoning="simple_trivia_bypass",
-            classification_source="deterministic",
-            cloud_available=cloud_available,
-            has_images=has_images,
-            task_category="trivia",
-            estimated_tokens=budget,
-            web_on=web_on,
-        )
-        audit_info(
-            "agent.lifecycle",
-            "router_decision",
-            route=route,
-            confidence=0.92,
-            source="simple_trivia_bypass",
-            task_category="trivia",
-        )
-        return {
-            "route": route,
-            "token_budget": budget,
-            "selected_toolboxes": ["none"],
-            "router_clarification_used": False,
-            "skill_matched": None,
-            "router_metadata": metadata,
-            "needs_memory_retrieval": False,
-            "scenario_id": state.get("scenario_id"),
-        }
-
     # ── 2.5. Follow-up continuation ─────────────────────────────────────
     # Short mid-task acknowledgements (ok, continue, go ahead, etc.) reuse
     # the previous turn's route instead of going through the LLM classifier.

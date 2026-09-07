@@ -90,7 +90,7 @@ cloud:
 
 ## Related
 
-- [`docs/evaluations/cloud-only-pivot-eval-2026-06-19.md`](../../docs/evaluations/cloud-only-pivot-eval-2026-06-19.md)
-- [`docs/architecture/VISION_PROXY.md`](../../docs/architecture/VISION_PROXY.md)
+- ``docs/evaluations/cloud-only-pivot-eval-2026-06-19.md``
+- [`docs/architecture/VISION_PROXY.md`](../../architecture/VISION_PROXY.md)
 - [`docs/changes/cloud-only-pivot/CHANGELOG.md`](../cloud-only-pivot/CHANGELOG.md)
 - [Model: LethalDonkey/Gemma 4 E2B-Instruct-c_abliterated-v2-MLX-4bit](https://huggingface.co/LethalDonkey/Gemma 4 E2B-Instruct-c_abliterated-v2-MLX-4bit)

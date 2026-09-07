@@ -43,16 +43,53 @@ class TraceWriter:
     def _ts(self) -> str:
         return datetime.now(UTC).isoformat(timespec="milliseconds")
 
+    def _rotate_traces(self) -> None:
+        """Keep only the last 20 traces to prevent disk bloat."""
+        try:
+            files = sorted(
+                self._dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True
+            )
+            if len(files) > 20:
+                for old_file in files[20:]:
+                    old_file.unlink(missing_ok=True)
+        except Exception as e:
+            logger.debug("Failed to rotate traces: %s", e)
+
     def write(self, thread_id: str, record: dict[str, Any]) -> None:
         """Append a single trace record to the thread's JSONL file."""
         record.setdefault("ts", self._ts())
         record.setdefault("thread_id", thread_id)
         path = self._dir / f"{thread_id}.jsonl"
+
+        # Check for performance anomalies before writing
+        self._check_for_anomalies(record)
+
         try:
             with open(path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+            self._rotate_traces()
         except Exception:
             logger.debug("Failed to write trace for %s", thread_id, exc_info=True)
+
+    def _check_for_anomalies(self, record: dict[str, Any]) -> None:
+        """Intercept certain events and generate an error report if anomalies are detected."""
+        rtype = record.get("type")
+        if rtype == "tool_call":
+            duration = record.get("duration_s")
+            error = record.get("error")
+            if error or (duration and duration > 30.0):
+                error_msg = (
+                    error
+                    if error
+                    else f"Tool {record.get('tool_name')} took > 30s ({duration}s)"
+                )
+                logger.warning("[trace] Performance/Error anomaly: %s", error_msg)
+                record["anomaly"] = error_msg
+        elif rtype == "llm_response":
+            tokens = record.get("token_usage") or 0
+            if tokens > 5000:
+                logger.warning("[trace] Token anomaly: High token usage (%s)", tokens)
+                record["anomaly"] = f"High token usage: {tokens}"
 
 
 def _truncate(text: str, max_len: int = 2000) -> str:

@@ -246,7 +246,7 @@ Derived from `AIMessage.tool_calls` + `ToolMessage` outputs. Tool outputs normal
 - `error` — output starts with `Error:` / `error:` or known failure prefixes (`execution error`, `traceback`, etc.)
 - `success` — otherwise (including long PDF text that mentions “error” mid-body)
 
-Do **not** substring-match `"error:"` inside document content; that caused false ERROR cards on successful `read_workspace_file` reads. See [`changes/tool-preamble-read-file-fix/CHANGELOG.md`](changes/tool-preamble-read-file-fix/CHANGELOG.md).
+Do **not** substring-match `"error:"` inside document content; that caused false ERROR cards on successful `read_workspace_file` reads. See [`changes/tool-preamble-read-file-fix/CHANGELOG.md`](../changes/backbone-modernization/CHANGELOG.md).
 
 #### Inline interactive markdown (assistant replies)
 
@@ -309,7 +309,7 @@ Sent after `complex_llm` or `simple` node completes when `model_used` is present
 |-------|-------------|
 | `model` | Model that produced the response (e.g. `"large-cloud"`, `"small-local"`). Route `complex-cloud` maps to `"large-cloud"` in `model_info`. |
 | `swapping` | Whether a model swap occurred |
-| `token_usage` | Optional prompt/completion counts; cloud turns may include cache fields and `context_breakdown` (system/conversation/tools/output/reasoning vs `max_context`) — see [`changes/cloud-usage-context-chip/CHANGELOG.md`](changes/cloud-usage-context-chip/CHANGELOG.md) |
+| `token_usage` | Optional prompt/completion counts; cloud turns may include cache fields and `context_breakdown` (system/conversation/tools/output/reasoning vs `max_context`) — see [`changes/cloud-usage-context-chip/CHANGELOG.md`](../changes/backbone-modernization/CHANGELOG.md) |
 | `fallback_chain` | Optional ordered list of model attempts. Always has ≥1 entry and exactly one with `status == "success"`. Entries are chronological |
 
 Populated by `complex_llm_node` and `simple_node` in every node output.
@@ -443,7 +443,7 @@ Broadcast when the user sends the active browser tab via Owlynn Browser Bridge (
 }
 ```
 
-See [`changes/browser-extension-active-tab/CHANGELOG.md`](changes/browser-extension-active-tab/CHANGELOG.md).
+See [`changes/browser-extension-active-tab/CHANGELOG.md`](../changes/backbone-modernization/CHANGELOG.md).
 
 Sent by `notify_file_processed()` to trigger UI refresh of the workspace file panel.
 
@@ -578,8 +578,8 @@ cd frontend-v2 && npx vitest run
 ## Related
 
 - [`docs/API_REFERENCE.md`](API_REFERENCE.md) — REST endpoint reference
-- [`docs/architecture/overview.md`](architecture/overview.md) — system architecture
-- [`src/api/ws/handler.py`](../src/api/ws/handler.py) — WebSocket handler implementation
+- [`docs/architecture/overview.md`](../architecture/overview.md) — system architecture
+- [`src/api/ws/handler.py`](../../src/api/ws/handler.py) — WebSocket handler implementation
 
 ## Last updated
 

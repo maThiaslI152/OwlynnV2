@@ -367,8 +367,8 @@ WebSocket request payload keys parsed in `websocket_endpoint()` and passed into 
 ## Related
 
 - [`docs/CHAT_PROTOCOL.md`](CHAT_PROTOCOL.md) — WebSocket event contract
-- [`docs/architecture/overview.md`](architecture/overview.md) — system architecture
-- [`docs/architecture/DEEPSEEK_V4_INTEGRATION.md`](architecture/DEEPSEEK_V4_INTEGRATION.md) — DeepSeek V4 integration
+- [`docs/architecture/overview.md`](../architecture/overview.md) — system architecture
+- [`docs/architecture/DEEPSEEK_V4_INTEGRATION.md`](../architecture/DEEPSEEK_V4_INTEGRATION.md) — DeepSeek V4 integration
 
 ## Last updated
 

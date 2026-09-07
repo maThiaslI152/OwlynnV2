@@ -20,8 +20,8 @@ AGENTS.md → docs/development/PROJECT_GUIDE.md → docs/architecture/overview.m
 |------|----------|-----|
 | 0 | [`guides/dev-startup.md`](guides/dev-startup.md) | Run the app (`setup.sh`, `start.sh`) |
 | 1 | [`development/PROJECT_GUIDE.md`](development/PROJECT_GUIDE.md) | File map by task |
-| 2 | [`architecture/overview.md`](architecture/overview.md) | System modules and data flow |
-| 3 | Task doc | `development/EXTENDING_AGENT.md`, `development/CHAT_PROTOCOL.md`, `features/TOOLS.md`, `features/MEMORY.md`, `HITL.md`, or `debugging/README.md` |
+| 2 | [`architecture/overview.md`](architecture/overview.md) | System shape, modules, data flow |
+| 3 | Task doc | `development/EXTENDING_AGENT.md`, `development/CHAT_PROTOCOL.md`, `features/TOOLS.md`, `features/MEMORY.md`, `architecture/HITL.md`, or `debugging/README.md` |
 
 Filter all docs via [`INDEX.md`](INDEX.md) (`audience: agent`).
 
@@ -31,23 +31,24 @@ Filter all docs via [`INDEX.md`](INDEX.md) (`audience: agent`).
 README.md → CONTRIBUTING.md → guides/dev-startup.md
 ```
 
-Historical context: [`architecture/PROJECT_OVERVIEW.md`](architecture/PROJECT_OVERVIEW.md), [`PROJECT_TIMELINE.md`](PROJECT_TIMELINE.md), [`STATUS.md`](STATUS.md).
+Current system status: [`STATUS.md`](STATUS.md). Historical archives in [`archive/`](archive/).
 
 ## Structure
 
 ```
 docs/
-├── README.md                 # This file
-├── INDEX.md                  # Machine-readable manifest (v33, audience tags)
-├── development/              # Canonical agent file maps, extending agent, chat protocol
-├── architecture/             # System design, agent flow, postgres memory lifecycle, vision proxy
-├── debugging/                # Symptom → subsystem guides
-├── features/                 # Tools, memory, modes, web search
-├── guides/                   # How-to (dev-startup, lm_studio, …)
-├── standards/                # coding-style, documentation, evaluation
-├── archive/                  # Superseded (audience: archive)
-├── evaluations/              # Eval reports (audience: archive)
-└── changes/                  # Past feature changelogs (audience: archive)
+├── README.md                 # This navigation map
+├── INDEX.md                  # Machine-readable manifest (v34, audience tags)
+├── STATUS.md                 # Current system health & capability status
+├── development/              # Canonical agent file maps, extending agent, chat protocol, API reference
+├── architecture/             # System design, agent flow, HITL, postgres memory lifecycle, cloud architecture
+├── features/                 # Tools, memory, modes, pentest, study, semantic cache, web search
+├── guides/                   # How-to guides (dev-startup, quickstart, app-release, lm_studio, mcp-pentest)
+├── standards/                # coding-style, documentation, evaluation, performance SLOs
+├── debugging/                # Symptom → subsystem diagnostic guides
+├── archive/                  # Historical audits, superseded specs & legacy notes (audience: archive)
+├── evaluations/              # Benchmark & evaluation run reports (audience: archive)
+└── changes/                  # Per-feature changelogs (audience: archive)
 ```
 
 ## Key resources outside docs/
@@ -66,8 +67,4 @@ docs/
 
 ## Last updated
 
-2026-08-26 — Usable multi-turn + Postgres memory lifecycle docs; Podman 4 GB / tool-first sticky phase.
-2026-08-24 — v0.3.1 desktop: local tool bind cap, mindmap UX, `Owlynn-0.3.1-arm64.dmg` ([`guides/app-release.md`](guides/app-release.md)).
-2026-08-23 — Thought Graph & Mindmap Canvas UI Architecture: Replaced legacy left sidebar with full-width Coggle Organic Mindmap (Normal/Study) & Autodesk Maya Hypershade Node Editor (Pentest), top MacMenuBar mode switcher, real-time Brave extension status, and persistent thought graph engine.
-2026-08-23 — Unified Gemma 4 12B Agentic Q4 architecture, speculative decoding safeguards, deterministic tool ordering, and full 100% CI green.
-2026-08-22 — Backbone modernization, prompt cache stability, dynamic ToolRegistry, and full CI green
+2026-08-26 — Complete documentation refactoring, reindexing (v34), redundancy removal, and project reorganization.

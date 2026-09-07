@@ -3,8 +3,8 @@
 from langchain_core.messages import ToolMessage
 
 from src.agent.core.complex_prompt import (
-    _WEB_SEARCH_ANSWER_NUDGE,
     _FETCH_RETRY_NUDGE_DYNAMIC,
+    _WEB_SEARCH_ANSWER_NUDGE,
     apply_fetch_retry_nudge,
     apply_web_search_answer_nudge,
     build_fetch_retry_nudge_messages,

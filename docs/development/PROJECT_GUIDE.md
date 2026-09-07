@@ -10,7 +10,7 @@ owner: ai-agent
 
 > **Purpose:** Canonical file map for AI agents. Use this to locate source files, contracts, and tests before making changes.
 
-Related: [`architecture/overview.md`](../architecture/overview.md) (system shape), [`STATUS.md`](../STATUS.md) (bugs/risks), [`ADR.md`](../ADR.md) (decisions).
+Related: [`architecture/overview.md`](../architecture/overview.md) (system shape), [`STATUS.md`](../STATUS.md) (bugs/risks), [`ADR.md`](../architecture/ADR.md) (decisions).
 
 ## Root directory (what belongs here)
 
@@ -205,7 +205,7 @@ START → memory_inject_lite → router → memory_retrieve → auto_summarize? 
 1. Implement in `src/tools/<module>.py` with `@tool` decorator
 2. Register in `src/agent/tool_sets.py` (`COMPLEX_TOOLS_*` or `ToolboxRegistry`)
 3. Run `pytest tests/test_toolbox_registry.py -q`
-4. Update [`TOOLS.md`](TOOLS.md) entry points block
+4. Update [`TOOLS.md`](../debugging/TOOLS.md) entry points block
 
 ### Change a WebSocket event
 
@@ -218,7 +218,7 @@ START → memory_inject_lite → router → memory_retrieve → auto_summarize? 
 
 1. Trace `src/agent/nodes/memory.py` → `src/memory/`
 2. Run `pytest tests/test_memory_nodes.py tests/test_crud_operations.py -q`
-3. Check [`debugging/memory.md`](debugging/memory.md) for symptom hints
+3. Check [`debugging/memory.md`](../debugging/memory.md) for symptom hints
 
 ### Swap a model
 
@@ -241,7 +241,7 @@ START → memory_inject_lite → router → memory_retrieve → auto_summarize? 
 
 **Coverage (unit pytest):** ~57% `src/` (contract-only pass ~22% — subset). **GHA** (`.github/workflows/ci.yml`): Python lint/tests + frontend vitest; Electron build on main push only. Contract/cutover tests are **local-only** per `scripts/ci.sh`.
 
-**Eval artifacts:** `data/frontier_eval_run_data.json`, `data/eval_run_data.json`, report in `docs/evaluations/`. Standard: [`docs/standards/EVALUATION.md`](standards/EVALUATION.md).
+**Eval artifacts:** `data/frontier_eval_run_data.json`, `data/eval_run_data.json`, report in `docs/evaluations/`. Standard: [`docs/standards/EVALUATION.md`](../standards/EVALUATION.md).
 
 ### Key test files (post BUG-13..16)
 
@@ -264,10 +264,10 @@ START → memory_inject_lite → router → memory_retrieve → auto_summarize? 
 
 ## Related
 
-- [`AGENTS.md`](../AGENTS.md) — agent entry point
-- [`architecture/overview.md`](architecture/overview.md) — architecture overview
-- [`debugging/README.md`](debugging/README.md) — symptom index
-- [`standards/coding-style.md`](standards/coding-style.md) — code conventions
+- [`AGENTS.md`](../../AGENTS.md) — agent entry point
+- [`architecture/overview.md`](../architecture/overview.md) — architecture overview
+- [`debugging/README.md`](../README.md) — symptom index
+- [`standards/coding-style.md`](../standards/coding-style.md) — code conventions
 
 ## Last updated
 

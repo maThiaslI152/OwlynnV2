@@ -69,33 +69,33 @@ Sent from background script after scraping results:
 
 | File | Role |
 |------|------|
-| [manifest.json](file:///Users/tim/Works/OwlynnV2/browser-extension/manifest.json) | Manifest V3 configurations, host permissions, script matches |
-| [background.js](file:///Users/tim/Works/OwlynnV2/browser-extension/background.js) | Handles WebSocket connection, manages background tabs, receives scraped hits, manages tab timeouts |
-| [content_google.js](file:///Users/tim/Works/OwlynnV2/browser-extension/content_google.js) | Injected script scraping Google results, SGE, Merlin AI |
-| [content_bing.js](file:///Users/tim/Works/OwlynnV2/browser-extension/content_bing.js) | Injected script scraping Bing results and Copilot summaries |
-| [content_ddg.js](file:///Users/tim/Works/OwlynnV2/browser-extension/content_ddg.js) | Injected script scraping DDG (standard/HTML/lite/DuckAssist) |
+| [manifest.json](../../../browser-extension/manifest.json) | Manifest V3 configurations, host permissions, script matches |
+| [background.js](../../../browser-extension/background.js) | Handles WebSocket connection, manages background tabs, receives scraped hits, manages tab timeouts |
+| [content_google.js](../../../browser-extension/content_google.js) | Injected script scraping Google results, SGE, Merlin AI |
+| [content_bing.js](../../../browser-extension/content_bing.js) | Injected script scraping Bing results and Copilot summaries |
+| [content_ddg.js](../../../browser-extension/content_ddg.js) | Injected script scraping DDG (standard/HTML/lite/DuckAssist) |
 
 ### Backend Files
 
 | File | Role |
 |------|------|
-| [browser_extension.py](file:///Users/tim/Works/OwlynnV2/src/api/routes/browser_extension.py) | APIRouter exposing the WS client registry and the async job dispatcher |
-| [server.py](file:///Users/tim/Works/OwlynnV2/src/api/server.py) | Mounts `/api/browser_extension` router |
-| [web_tools.py](file:///Users/tim/Works/OwlynnV2/src/tools/web_tools.py) | Places Tier 0.2 (`browser_extension`) at the top of the search pipeline |
-| [defaults.yaml](file:///Users/tim/Works/OwlynnV2/src/config/defaults.yaml) | Configures `web_search.timeouts.extension: 15.0` timeout |
-| [start.sh](file:///Users/tim/Works/OwlynnV2/start.sh) | Detects macOS Brave application installation and automatically launches it with the unpacked extension via `--load-extension` flag |
+| [browser_extension.py](../../../src/api/routes/browser_extension.py) | APIRouter exposing the WS client registry and the async job dispatcher |
+| [server.py](../../../src/api/server.py) | Mounts `/api/browser_extension` router |
+| [web_tools.py](../../../src/tools/web_tools.py) | Places Tier 0.2 (`browser_extension`) at the top of the search pipeline |
+| [defaults.yaml](../../../src/config/defaults.yaml) | Configures `web_search.timeouts.extension: 15.0` timeout |
+| [start.sh](../../../start.sh) | Detects macOS Brave application installation and automatically launches it with the unpacked extension via `--load-extension` flag |
 
 ### Tests
 
 | File | Covers |
 |------|--------|
-| [test_browser_extension_api.py](file:///Users/tim/Works/OwlynnV2/tests/test_browser_extension_api.py) | WebSocket lifecycle connect/disconnect, search query routing, and offline fallback |
+| [test_browser_extension_api.py](../../../tests/test_browser_extension_api.py) | WebSocket lifecycle connect/disconnect, search query routing, and offline fallback |
 
 ## Related
 
-- [docs/WEB_SEARCH.md](file:///Users/tim/Works/OwlynnV2/docs/WEB_SEARCH.md) — Web Search Architecture overview
-- [docs/PROJECT_GUIDE.md](file:///Users/tim/Works/OwlynnV2/docs/PROJECT_GUIDE.md) — File mappings for tasks
-- [docs/INDEX.md](file:///Users/tim/Works/OwlynnV2/docs/INDEX.md) — Documentation manifest index
+- [docs/WEB_SEARCH.md](../../features/WEB_SEARCH.md) — Web Search Architecture overview
+- [docs/PROJECT_GUIDE.md](../../development/PROJECT_GUIDE.md) — File mappings for tasks
+- [docs/INDEX.md](../../INDEX.md) — Documentation manifest index
 
 ## Last updated
 

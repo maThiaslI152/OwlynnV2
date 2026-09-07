@@ -50,6 +50,9 @@ import toast from 'react-hot-toast'
 import { MindmapCanvas } from './MindmapCanvas'
 import {
   branchRowOpacity,
+  cleanDisplayTitle,
+  computeClusterHulls,
+  createNodeCollisionForce,
   groupBranchNodes,
   linkParticleCount,
   mergeRevivedNode,
@@ -528,6 +531,41 @@ describe('organic map helpers', () => {
     expect(merged.fx).toBe(12)
     expect(merged.fy).toBe(34)
     expect(merged.allow_radial_drift).toBe(false)
+  })
+
+  it('cleanDisplayTitle sanitizes noise, conversational intros, and emojis', () => {
+    expect(
+      cleanDisplayTitle('what is the capital city of Thailand [eval-nonce=ae0fdd0c36]'),
+    ).toBe('Capital city of Thail…')
+    expect(cleanDisplayTitle('can you please explain TCP vs UDP?')).toBe('TCP vs UDP')
+    expect(cleanDisplayTitle('🌍 Geography and Travel 🚀')).toBe('Geography and Travel')
+    expect(cleanDisplayTitle(null)).toBe('Thought')
+  })
+
+  it('computeClusterHulls groups nodes and computes bounding boxes', () => {
+    const hulls = computeClusterHulls([
+      { id: '1', topic_cluster_id: 'geo', topic_label: 'Geography', x: 100, y: 100 },
+      { id: '2', topic_cluster_id: 'geo', topic_label: 'Geography', x: 150, y: 120 },
+      { id: '3', topic_cluster_id: '_ungrouped', topic_label: 'Other', x: 300, y: 300 },
+    ])
+    expect(hulls.length).toBe(1)
+    expect(hulls[0].clusterId).toBe('geo')
+    expect(hulls[0].label).toBe('Geography')
+    expect(hulls[0].nodes.length).toBe(2)
+    expect(hulls[0].cx).toBe(125)
+    expect(hulls[0].cy).toBe(110)
+  })
+
+  it('createNodeCollisionForce repels overlapping nodes', () => {
+    const force = createNodeCollisionForce(30)
+    const nodes = [
+      { id: '1', x: 0, y: 0, vx: 0, vy: 0 },
+      { id: '2', x: 10, y: 0, vx: 0, vy: 0 },
+    ]
+    force.initialize(nodes)
+    force(1.0)
+    expect((nodes[0].vx ?? 0) < 0).toBe(true)
+    expect((nodes[1].vx ?? 0) > 0).toBe(true)
   })
 })
 

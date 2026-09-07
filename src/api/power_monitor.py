@@ -22,27 +22,15 @@ def should_use_cloud_for_power() -> bool:
 
 
 async def is_on_battery() -> bool:
-    """Asynchronously check if Mac is running on battery using pmset."""
+    """Check if the system is running on battery using psutil (cross-platform)."""
     try:
-        proc = await asyncio.create_subprocess_exec(
-            "pmset",
-            "-g",
-            "batt",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, _ = await proc.communicate()
-        if stdout:
-            # 'pmset -g batt' outputs "Now drawing from 'Battery Power'" when unplugged
-            return "Now drawing from 'Battery Power'" in stdout.decode()
+        import psutil
+
+        battery = psutil.sensors_battery()
+        if battery is not None:
+            # If not power_plugged, we are on battery
+            return not battery.power_plugged
         return False
-    except asyncio.CancelledError:
-        if "proc" in locals():
-            try:
-                proc.terminate()
-            except Exception:
-                pass
-        raise
     except Exception as e:
         logger.warning("Failed to check battery status: %s", e)
         return False

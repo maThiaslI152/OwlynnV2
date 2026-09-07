@@ -138,3 +138,5 @@ class AgentState(TypedDict):
     coherence_retry_reason: str | None
     # Tool-first web phase: "search" after synthetic tool call; "done" after synthesis
     _tool_first_web_phase: str | None
+    # Track consecutive tool errors in a turn to prevent death spiral retries
+    _consecutive_tool_errors: int | None

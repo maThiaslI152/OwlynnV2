@@ -243,7 +243,7 @@ async def process_extraction_job(payload: dict[str, Any]) -> None:
     mem0_uid = str(payload.get("mem0_uid", "owner"))
     project_id = payload.get("project_id", "default")
 
-    from src.agent.llm import get_extraction_llm, get_main_llm
+    from src.agent.llm import get_extraction_llm
     from src.agent.local_llm_scheduler import invoke_medium_background
 
     messages_spec = build_extraction_messages(scrubbed, scenario_id)
@@ -267,46 +267,27 @@ async def process_extraction_job(payload: dict[str, Any]) -> None:
     from src.memory.long_term import LongTermMemory
 
     ltm = LongTermMemory()
-    main_llm = await get_main_llm()
     saved = 0
-
     for atom in atoms:
         content = atom["content"]
+        norm_content = " ".join(content.strip().lower().split())
 
-        # Semantic dedup: search for similar existing memories
+        # Fast vector + string dedup without blocking local LLM
         existing_results = await ltm.search(
             content[:200], filters={"user_id": mem0_uid}, limit=3
         )
-        existing_facts = [
-            (r.get("id"), r.get("memory", ""))
-            for r in existing_results.get("results", [])
-            if isinstance(r, dict)
-        ]
-
         should_add = True
-        if existing_facts:
-            facts_str = "\n".join(
-                [f"ID: {fid}\nFact: {ftext}" for fid, ftext in existing_facts]
-            )
-            prompt = (
-                f"New fact: {content}\n\nExisting facts:\n{facts_str}\n\n"
-                "Compare the new fact to the existing facts. Output one of:\n"
-                "1. REDUNDANT - if the new fact is already covered.\n"
-                "2. NEW - if it is completely new.\n"
-                "3. DELETE <ID> - if the new fact supersedes the old one."
-            )
-            resp = await main_llm.ainvoke([HumanMessage(content=prompt)])
-            decision = str(resp.content).strip()
+        for r in existing_results.get("results", []):
+            if not isinstance(r, dict):
+                continue
+            existing_mem = r.get("memory", "")
+            norm_existing = " ".join(existing_mem.strip().lower().split())
+            score = float((r.get("metadata") or {}).get("score", 0.0))
 
-            if decision.startswith("REDUNDANT"):
+            # Exact match or high semantic similarity (>90%) means redundant
+            if norm_content == norm_existing or score >= 0.90:
                 should_add = False
-            elif decision.startswith("DELETE"):
-                parts = decision.split(" ")
-                if len(parts) >= 2:
-                    try:
-                        await ltm.delete(parts[1])
-                    except Exception:
-                        pass
+                break
 
         if should_add:
             metadata = {

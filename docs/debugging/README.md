@@ -12,10 +12,10 @@ owner: ai-agent
 
 ## Related Documents
 
-- [`BUG-ANALYSIS.md`](../BUG-ANALYSIS.md) — Bug inventory from browser audit
+- [`BUG-ANALYSIS.md`](README.md) — Bug inventory from browser audit
 - [`architecture/overview.md`](../architecture/overview.md) — System architecture
-- [`AGENT_FLOW.md`](../AGENT_FLOW.md) — LangGraph node flow
-- [`CHAT_PROTOCOL.md`](../CHAT_PROTOCOL.md) — WebSocket contract
+- [`AGENT_FLOW.md`](../architecture/AGENT_FLOW.md) — LangGraph node flow
+- [`CHAT_PROTOCOL.md`](../development/CHAT_PROTOCOL.md) — WebSocket contract
 - [`STATUS.md`](../STATUS.md) — Current risks and model config
 - [`logging.md`](logging.md) — Full logging & trace system reference
 
@@ -114,7 +114,7 @@ Symptom?
 
 ## Related
 
-- [`../PROJECT_GUIDE.md`](../PROJECT_GUIDE.md) — file map
+- [`../PROJECT_GUIDE.md`](../development/PROJECT_GUIDE.md) — file map
 - [`../guides/dev-startup.md`](../guides/dev-startup.md) — launch steps
 
 ## Last updated

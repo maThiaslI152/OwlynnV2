@@ -12,7 +12,12 @@ import asyncio
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, SystemMessage
+from langchain_core.messages import (
+    AIMessage,
+    HumanMessage,
+    RemoveMessage,
+    SystemMessage,
+)
 
 from src.agent.core.graph import build_graph, summarize_gate
 from src.agent.core.state import AgentState
@@ -152,7 +157,7 @@ async def run_inference_truncation_test():
     tokens_saved = total_tokens_before - tokens_after
     pct_saved = (tokens_saved / total_tokens_before) * 100
 
-    print(f"\n--- Phase 3: Post-Compaction Analysis ---")
+    print("\n--- Phase 3: Post-Compaction Analysis ---")
     print(f"  Messages count: {len(messages)} -> {len(compacted_history)}")
     print(f"  Active tokens:  {total_tokens_before} -> {tokens_after} ({pct_saved:.1f}% reduction, {tokens_saved} tokens freed)")
     print(f"  Context ratio:  {(tokens_after / context_window)*100:.1f}% of context window")
@@ -195,7 +200,7 @@ async def run_inference_truncation_test():
             config={"configurable": {"thread_id": "test-graph-truncation-thread"}},
         )
         
-        print(f"  [Full Graph Result]:")
+        print("  [Full Graph Result]:")
         print(f"    - Route executed: {graph_output.get('route')}")
         print(f"    - Final response: {graph_output['messages'][-1].content}")
         print(f"    - Final message count in graph: {len(graph_output.get('messages', []))}")

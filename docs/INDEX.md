@@ -216,7 +216,7 @@ manifest:
     category: guide
     audience: agent
     last_updated: '2026-08-26'
-  - path: docs/guides/lm_studio.md
+  - path: docs/guides/llm_setup.md
     status: active
     category: guide
     audience: agent

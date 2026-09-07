@@ -27,13 +27,36 @@ logger = logging.getLogger(__name__)
 _embed_model: str = config.get_embedding_model_name()
 _embed_url: str = config.get_embedding_base_url()
 
-# Cosine distance threshold: < 0.08 ≈ >92% similar → cache hit
-_CACHE_THRESHOLD: float = 0.08
+import re
+
+# Cosine distance threshold: < 0.03 ≈ >97% similar → cache hit
+_CACHE_THRESHOLD: float = 0.03
 
 # In-memory exact-match cache: (project_id, normalized_prompt) -> (cached_at, response)
 _exact_cache: dict[tuple[str, str], tuple[datetime, str]] = {}
 _EXACT_CACHE_MAX_ENTRIES = 1000
 _EXACT_CACHE_TTL_SECONDS = 3600 * 24  # 24 hours
+
+_PRONOUN_OR_DEPENDENT_RE = re.compile(
+    r"\b(it|its|they|them|their|theirs|he|him|his|she|her|hers|"
+    r"this|that|these|those|here|there|then|"
+    r"why|how so|what about|how about|tell me more|continue|more|next|"
+    r"what else|summarize|explain further|previous|above|the same)\b",
+    re.IGNORECASE,
+)
+
+
+def is_context_dependent_prompt(prompt: str | None) -> bool:
+    """Return True if prompt depends on prior context or contains pronouns.
+
+    Such prompts must never be looked up or stored in a standalone global cache.
+    """
+    if not prompt or not isinstance(prompt, str):
+        return True
+    text_clean = prompt.strip()
+    if len(text_clean) < 12:
+        return True
+    return bool(_PRONOUN_OR_DEPENDENT_RE.search(text_clean))
 
 
 def _normalize_exact_prompt(prompt: str) -> str:
@@ -120,6 +143,10 @@ async def check_semantic_cache(prompt: str, project_id: str = "default") -> str 
     Returns:
         The cached response string, or ``None`` if no hit was found.
     """
+    # Skip lookup for context-dependent/pronoun-heavy prompts
+    if is_context_dependent_prompt(prompt):
+        return None
+
     # ── Fast path: In-memory exact match (<1ms) ───────────────────────────
     norm_prompt = _normalize_exact_prompt(prompt)
     cache_key = (project_id, norm_prompt)
@@ -233,6 +260,9 @@ async def store_semantic_cache(
 
     if _is_poisoned_cache_response(response):
         logger.warning("[semantic_cache] Refusing to store poisoned tool-leak response")
+        return
+
+    if is_context_dependent_prompt(prompt):
         return
 
     # Update in-memory exact cache

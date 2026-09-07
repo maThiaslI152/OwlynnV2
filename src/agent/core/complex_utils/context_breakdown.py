@@ -38,7 +38,7 @@ def estimate_tool_schema_tokens(tools: list | None) -> int:
                 schema = (
                     args_schema.model_json_schema()
                     if hasattr(args_schema, "model_json_schema")
-                    else getattr(args_schema, "schema", lambda: {})()
+                    else getattr(args_schema, "schema", dict)()
                 )
                 total_chars += len(str(schema))
             except Exception:

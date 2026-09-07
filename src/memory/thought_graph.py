@@ -8,6 +8,7 @@ providing autonomous semantic linking, graph layout persistence, and real-time s
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any
 
@@ -160,6 +161,20 @@ def assign_topic_clusters(
             if relation in _SEMANTIC_RELATIONS:
                 uf.union(src, tgt)
 
+        # Aggressively merge topics based on exact tag or title overlap to meet user requirement
+        # for dynamic organic thread merging without physical files
+        for i, node_a in enumerate(members):
+            title_a = clean_topic_title(node_a.get("title"))
+            tags_a = set(t.lower() for t in (node_a.get("tags") or []) if t)
+            for node_b in members[i + 1 :]:
+                title_b = clean_topic_title(node_b.get("title"))
+                tags_b = set(t.lower() for t in (node_b.get("tags") or []) if t)
+                # If titles match exactly or they share a significant tag, merge their clusters
+                if title_a == title_b and title_a != "Thought":
+                    uf.union(node_a["id"], node_b["id"])
+                elif tags_a and tags_b and tags_a.intersection(tags_b):
+                    uf.union(node_a["id"], node_b["id"])
+
         groups: dict[str, list[dict[str, Any]]] = {}
         for node in members:
             root = uf.find(node["id"])
@@ -199,17 +214,56 @@ def prune_edges_to_nodes(
     return kept
 
 
+_EVAL_OR_BRACKET_NOISE_RE = re.compile(
+    r"\[eval-nonce=[^\]]+\]|\[[^\]]+\]|\([^)]+\)|https?://\S+", re.IGNORECASE
+)
+_CONVERSATIONAL_INTRO_RE = re.compile(
+    r"^(what\s+is\s+(the\s+)?|what\s+are\s+(the\s+)?|can\s+you\s+(please\s+)?|"
+    r"please\s+|tell\s+me\s+(about\s+)?|how\s+to\s+|how\s+do\s+i\s+|"
+    r"explain\s+(the\s+)?|summarize\s+(the\s+)?|write\s+a\s+|give\s+me\s+)",
+    re.IGNORECASE,
+)
+_EMOJI_AND_SPECIAL_RE = re.compile(
+    r"[\U00010000-\U0010ffff\u2600-\u26ff\u2700-\u27bf\uFE00-\uFE0F]",
+    re.UNICODE,
+)
+
+
+def clean_topic_title(raw: str | None, max_chars: int = 28) -> str:
+    """Clean and summarize raw user prompts into concise, readable node labels without emojis."""
+    if not raw or not isinstance(raw, str):
+        return "Thought"
+    cleaned = _EVAL_OR_BRACKET_NOISE_RE.sub("", raw)
+    cleaned = _EMOJI_AND_SPECIAL_RE.sub("", cleaned)
+    cleaned = " ".join(cleaned.split()).strip()
+    while True:
+        stripped = _CONVERSATIONAL_INTRO_RE.sub("", cleaned).strip()
+        if stripped == cleaned:
+            break
+        cleaned = stripped
+    cleaned = cleaned.rstrip("?:!.,;")
+    if not cleaned:
+        cleaned = "Thought"
+    cleaned = cleaned[:1].upper() + cleaned[1:] if len(cleaned) > 1 else cleaned.upper()
+    if len(cleaned) > max_chars:
+        return cleaned[: max_chars - 1].rstrip() + "…"
+    return cleaned
+
+
 def _cluster_label(group: list[dict[str, Any]]) -> str:
     tag_counts: dict[str, int] = {}
     for node in group:
         for tag in node.get("tags") or []:
             if tag:
-                tag_counts[str(tag)] = tag_counts.get(str(tag), 0) + 1
+                clean_tag = _EMOJI_AND_SPECIAL_RE.sub("", str(tag)).strip()
+                if clean_tag:
+                    tag_counts[clean_tag] = tag_counts.get(clean_tag, 0) + 1
     if tag_counts:
-        return max(tag_counts, key=lambda t: (tag_counts[t], t))[:256]
+        top_tag = max(tag_counts, key=lambda t: (tag_counts[t], t))
+        return top_tag[:40].title()
     newest = max(group, key=lambda n: float(n.get("last_active_at") or 0.0))
-    title = (newest.get("title") or "Topic").strip() or "Topic"
-    return title[:256]
+    raw_title = (newest.get("title") or "Topic").strip() or "Topic"
+    return clean_topic_title(raw_title, max_chars=32)
 
 
 class ThoughtGraphManager:
@@ -266,7 +320,73 @@ class ThoughtGraphManager:
                 ThoughtNode.scenario_id.is_(None),
                 ThoughtNode.scenario_id != "pentest",
             ),
+            ~ThoughtNode.id.like("thread-e2e-%"),
+            ~ThoughtNode.id.like("thread-lat-%"),
+            ~ThoughtNode.id.like("thread-lat2-%"),
+            ~ThoughtNode.id.like("thread-lat4-%"),
+            ~ThoughtNode.id.like("thread-lat7-%"),
+            ~ThoughtNode.id.like("thread-probe-%"),
+            ~ThoughtNode.id.like("thread-live-bind-%"),
+            ~ThoughtNode.id.like("eval-%"),
         )
+
+    async def prune_test_and_duplicate_nodes(self) -> int:
+        """Prune eval test probes and deduplicate identical thought nodes."""
+        await self.ensure_tables()
+        from src.models.project import Chat
+
+        async with AsyncSessionLocal() as session:
+            all_nodes = (await session.execute(select(ThoughtNode))).scalars().all()
+            test_ids = [
+                n.id
+                for n in all_nodes
+                if any(
+                    n.id.startswith(p)
+                    for p in [
+                        "thread-e2e",
+                        "thread-lat",
+                        "thread-probe",
+                        "thread-live-bind",
+                        "eval-",
+                    ]
+                )
+            ]
+            seen_titles: dict[str, ThoughtNode] = {}
+            dup_ids: list[str] = []
+            for n in all_nodes:
+                if n.id in test_ids:
+                    continue
+                norm = " ".join((n.title or "").strip().lower().split())
+                if not norm:
+                    dup_ids.append(n.id)
+                    continue
+                if norm in seen_titles:
+                    prev = seen_titles[norm]
+                    if (n.last_active_at or 0) > (prev.last_active_at or 0):
+                        dup_ids.append(prev.id)
+                        seen_titles[norm] = n
+                    else:
+                        dup_ids.append(n.id)
+                else:
+                    seen_titles[norm] = n
+
+            to_delete = set(test_ids + dup_ids)
+            if not to_delete:
+                return 0
+
+            for nid in to_delete:
+                await session.execute(
+                    delete(ThoughtEdge).where(
+                        (ThoughtEdge.source_id == nid) | (ThoughtEdge.target_id == nid)
+                    )
+                )
+                await session.execute(delete(ThoughtNode).where(ThoughtNode.id == nid))
+                await session.execute(delete(Chat).where(Chat.id == nid))
+
+            await session.commit()
+
+        await self.get_graph_data(mode="normal", clustered=True)
+        return len(to_delete)
 
     async def delete_legacy_pentest_graph_data(self, session=None) -> int:
         """Delete legacy pentest rows from the shared thought graph tables."""

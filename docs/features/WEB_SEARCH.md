@@ -127,8 +127,8 @@ Pipeline:
 | HTTP fetch | `httpx` with 15s timeout, Chrome UA, follows redirects |
 | HTML→text | Strips `<script>`, `<style>`, `<nav>`, `<footer>`, `<header>`, `<aside>`, `<iframe>`, `<noscript>`. Extracts `<article>` / `<main>` / `<section>` / `<body>` text |
 | SPA detection | If text < 100 chars, falls back to `<title>` + meta/OG tags |
-| Focus-query ranking | If `focus_query` provided, chunks text and returns embedding-ranked excerpts (via LM Studio embeddings) |
-| Truncation | Caps at 4000 chars if no `focus_query` |
+| Focus-query ranking | If `rerank_context` provided, chunks text and returns embedding-ranked excerpts (via LM Studio embeddings) |
+| Truncation | Caps at 4000 chars if no `rerank_context` |
 
 Requirements: `pip install httpx beautifulsoup4 lxml` (all in `requirements.txt`)
 
@@ -136,7 +136,7 @@ Requirements: `pip install httpx beautifulsoup4 lxml` (all in `requirements.txt`
 
 ### Web RAG (Focus-Query Ranking)
 
-When `focus_query` is provided to `web_search` or `fetch_webpage`, or when `deep_research` scrapes documents larger than the threshold, results are reranked by embedding similarity via local LM Studio.
+When `rerank_context` is provided to `web_search` or `fetch_webpage`, or when `deep_research` scrapes documents larger than the threshold, results are reranked by embedding similarity via local LM Studio.
 
 Flow:
 1. Text chunked (720 chars, 120 char overlap)

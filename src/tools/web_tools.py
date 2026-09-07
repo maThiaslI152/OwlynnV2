@@ -22,7 +22,6 @@ from src.config.settings import (
     SEARXNG_URL,
     WEB_SEARCH_ENABLE_BROWSER_FALLBACK,
     WEB_SEARCH_ENABLE_CURL_CFFI,
-    WEB_SEARCH_TIMEOUT_SECONDS,
 )
 
 logger = logging.getLogger(__name__)
@@ -251,22 +250,34 @@ def _normalize_hits(raw: list[dict], max_hits: int) -> list[dict[str, str]]:
     return out
 
 
-async def _web_search_curl_cffi(
-    query: str, backend: str, news: bool, focus_query: str = ""
-) -> tuple[str | None, SearchAttempt]:
+async def _run_curl_cffi_search(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> tuple[list[dict[str, str]] | None, str, SearchAttempt]:
     if not WEB_SEARCH_ENABLE_CURL_CFFI:
-        return None, SearchAttempt(
-            "tier1", "curl_cffi", "disabled", "WEB_SEARCH_ENABLE_CURL_CFFI=false"
+        return (
+            None,
+            "",
+            SearchAttempt(
+                "tier1", "curl_cffi", "disabled", "WEB_SEARCH_ENABLE_CURL_CFFI=false"
+            ),
         )
     try:
         from curl_cffi import requests as curl_requests  # type: ignore
     except Exception as e:
         logger.warning("Error suppressed: %s", e)
-        return None, SearchAttempt(
-            "tier1", "curl_cffi", "unavailable_dependency", "curl_cffi not installed"
+        return (
+            None,
+            "",
+            SearchAttempt(
+                "tier1",
+                "curl_cffi",
+                "unavailable_dependency",
+                "curl_cffi not installed",
+            ),
         )
 
-    max_h = 15 if (focus_query or "").strip() else 5
+    curl_timeout = float(config.get("web_search.timeouts.curl_cffi", 5.0))
+    max_h = 8 if (rerank_context or "").strip() else 5
     targets: list[tuple[str, str]] = []
     if backend in {"bing"}:
         targets.append(("bing", f"https://www.bing.com/search?q={quote_plus(query)}"))
@@ -286,7 +297,7 @@ async def _web_search_curl_cffi(
         r = curl_requests.get(
             url,
             impersonate="chrome120",
-            timeout=WEB_SEARCH_TIMEOUT_SECONDS,
+            timeout=curl_timeout,
             allow_redirects=True,
         )
         r.raise_for_status()
@@ -304,7 +315,7 @@ async def _web_search_curl_cffi(
             )
             return source, True, hits
         except Exception as e:
-            logger.warning("Error suppressed: %s", e)
+            logger.debug("curl_cffi %s failed: %s", source, e)
             return source, False, f"{source}: {str(e)[:80]}"
 
     blocked_details: list[str] = []
@@ -313,21 +324,41 @@ async def _web_search_curl_cffi(
     for res in results:
         source, success, data = res
         if success and data:
-            hits = await _maybe_rerank_search_hits(focus_query, data)
             return (
-                _format_search_hits_markdown(
-                    query, backend, news, hits, f"via curl_cffi/{source}"
-                ),
+                data,
+                f"via curl_cffi/{source}",
                 SearchAttempt("tier1", "curl_cffi", "ok", f"source={source}"),
             )
+        if not success and "detected" in str(data):
+            blocked_details.append(str(data))
+
     if blocked_details:
-        return None, SearchAttempt(
-            "tier1",
-            "curl_cffi",
-            "blocked_by_captcha",
-            "; ".join(blocked_details)[:220],
+        return (
+            None,
+            "",
+            SearchAttempt(
+                "tier1",
+                "curl_cffi",
+                "blocked_by_captcha",
+                "; ".join(blocked_details)[:220],
+            ),
         )
-    return None, SearchAttempt("tier1", "curl_cffi", "empty", "No parseable hits")
+    return None, "", SearchAttempt("tier1", "curl_cffi", "empty", "No parseable hits")
+
+
+async def _web_search_curl_cffi(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> tuple[str | None, SearchAttempt]:
+    hits, source, attempt = await _run_curl_cffi_search(
+        query, backend, news, rerank_context
+    )
+    if hits:
+        hits = await _maybe_rerank_search_hits(rerank_context, hits, query=query)
+        return (
+            _format_search_hits_markdown(query, backend, news, hits, source),
+            attempt,
+        )
+    return None, attempt
 
 
 def _extract_wttr_location(query: str) -> str | None:
@@ -369,7 +400,7 @@ async def _web_search_wttr_in(query: str, backend: str, news: bool) -> str | Non
     headers = {"User-Agent": config.get("web_search.user_agents.weather", "Owlynn/1.0")}
     try:
         async with httpx.AsyncClient(
-            timeout=float(config.get("web_search.timeouts.weather", 10.0)),
+            timeout=float(config.get("web_search.timeouts.weather", 4.0)),
             headers=headers,
             follow_redirects=True,
         ) as client:
@@ -405,11 +436,12 @@ async def _web_search_wttr_in(query: str, backend: str, news: bool) -> str | Non
         return None
 
 
-async def _web_search_bing_httpx(
-    query: str, backend: str, news: bool, focus_query: str = ""
-) -> str | None:
+async def _run_bing_httpx_search(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> tuple[list[dict[str, str]] | None, str, SearchAttempt]:
     import httpx
 
+    bing_timeout = float(config.get("web_search.timeouts.bing", 5.0))
     url = f"https://www.bing.com/search?q={quote_plus(query)}"
     if news:
         url = f"https://www.bing.com/news/search?q={quote_plus(query)}"
@@ -424,31 +456,61 @@ async def _web_search_bing_httpx(
     }
     try:
         async with httpx.AsyncClient(
-            timeout=float(config.get("web_search.timeouts.bing", 15.0)),
+            timeout=bing_timeout,
             headers=headers,
             follow_redirects=True,
         ) as client:
             resp = await client.get(url)
             resp.raise_for_status()
         if detect_bot_block(resp.text):
-            logger.warning("Bing httpx blocked by challenge page")
-            return None
-        hits = _parse_bing_html_results(resp.text, max_hits=8)
+            logger.debug("Bing httpx blocked by challenge page")
+            return (
+                None,
+                "",
+                SearchAttempt(
+                    "tier2",
+                    "httpx_bing",
+                    "blocked_by_captcha",
+                    "Bot challenge detected",
+                ),
+            )
+        max_h = 8 if (rerank_context or "").strip() else 5
+        hits = _parse_bing_html_results(resp.text, max_hits=max_h)
+        if hits:
+            return hits, "via Bing (HTTP)", SearchAttempt("tier2", "httpx_bing", "ok")
+        return (
+            None,
+            "",
+            SearchAttempt("tier2", "httpx_bing", "empty", "No parseable hits"),
+        )
     except Exception as e:
-        logger.warning("Bing httpx search failed: %s", e)
-        return None
+        logger.debug("Bing httpx search failed: %s", e)
+        return (
+            None,
+            "",
+            SearchAttempt("tier2", "httpx_bing", "network_error", str(e)[:120]),
+        )
+
+
+async def _web_search_bing_httpx(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> str | None:
+    hits, source, attempt = await _run_bing_httpx_search(
+        query, backend, news, rerank_context
+    )
     if not hits:
         return None
-    hits = await _maybe_rerank_search_hits(focus_query, hits)
-    return _format_search_hits_markdown(query, backend, news, hits, "via Bing (HTTP)")
+    hits = await _maybe_rerank_search_hits(rerank_context, hits, query=query)
+    return _format_search_hits_markdown(query, backend, news, hits, source)
 
 
-async def _web_search_ddg_lite_httpx(
-    query: str, backend: str, news: bool, focus_query: str = ""
-) -> str | None:
+async def _run_ddg_lite_httpx_search(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> tuple[list[dict[str, str]] | None, str, SearchAttempt]:
     """Alternate DDG endpoint sometimes reachable when html.duckduckgo.com differs."""
     import httpx
 
+    ddg_timeout = float(config.get("web_search.timeouts.ddg", 5.0))
     q = quote_plus(query)
     path = f"https://lite.duckduckgo.com/lite/?q={q}"
     if news:
@@ -463,22 +525,54 @@ async def _web_search_ddg_lite_httpx(
     }
     try:
         async with httpx.AsyncClient(
-            timeout=22.0, headers=headers, follow_redirects=True
+            timeout=ddg_timeout, headers=headers, follow_redirects=True
         ) as client:
             resp = await client.get(path)
             resp.raise_for_status()
         if detect_bot_block(resp.text):
-            logger.warning("DDG lite blocked by challenge page")
-            return None
-        max_h = 15 if (focus_query or "").strip() else 5
+            logger.debug("DDG lite blocked by challenge page")
+            return (
+                None,
+                "",
+                SearchAttempt(
+                    "tier2",
+                    "httpx_ddg_lite",
+                    "blocked_by_captcha",
+                    "Bot challenge detected",
+                ),
+            )
+        max_h = 8 if (rerank_context or "").strip() else 5
         results = _parse_ddg_html_results(resp.text, max_hits=max_h)
+        if results:
+            return (
+                results,
+                "via DDG Lite (HTTP)",
+                SearchAttempt("tier2", "httpx_ddg_lite", "ok"),
+            )
+        return (
+            None,
+            "",
+            SearchAttempt("tier2", "httpx_ddg_lite", "empty", "No parseable hits"),
+        )
     except Exception as e:
-        logger.warning("DDG lite httpx failed: %s", e)
+        logger.debug("DDG lite httpx failed: %s", e)
+        return (
+            None,
+            "",
+            SearchAttempt("tier2", "httpx_ddg_lite", "network_error", str(e)[:120]),
+        )
+
+
+async def _web_search_ddg_lite_httpx(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> str | None:
+    hits, source, attempt = await _run_ddg_lite_httpx_search(
+        query, backend, news, rerank_context
+    )
+    if not hits:
         return None
-    if not results:
-        return None
-    results = await _maybe_rerank_search_hits(focus_query, results)
-    return _format_ddg_hits(query, backend, news, results, "via DDG Lite (HTTP)")
+    hits = await _maybe_rerank_search_hits(rerank_context, hits, query=query)
+    return _format_ddg_hits(query, backend, news, hits, source)
 
 
 def _format_ddg_hits(
@@ -497,42 +591,47 @@ def _format_search_hits_markdown(
     news: bool,
     hits: list[dict[str, str]],
     via: str,
+    max_display_hits: int = 4,
 ) -> str:
     label = "News" if news else "Web"
     lines = [
         f'🔍 {label} search results for: "{query}" (Backend: {backend}, {via})',
         "",
     ]
-    for i, r in enumerate(hits, 1):
+    display_hits = hits[:max_display_hits]
+    for i, r in enumerate(display_hits, 1):
         href = unwrap_redirect_search_url(r.get("href", "") or "")
         body = (r.get("body") or "").strip()
-        if len(body) > 600:
-            body = body[:600] + "..."
+        if len(body) > 350:
+            body = body[:347] + "..."
         lines.append(f"**{i}. {r['title']}**")
         lines.append(f"   URL: {href}")
         lines.append(f"   {body}")
         lines.append("")
-    return "\n".join(lines)
+    return "\n".join(lines).strip()
 
 
 async def _maybe_rerank_search_hits(
-    focus_query: str, hits: list[dict[str, str]]
+    rerank_context: str, hits: list[dict[str, str]], query: str = ""
 ) -> list[dict[str, str]]:
-    fq = (focus_query or "").strip()
+    fq = (rerank_context or "").strip()
+    q = (query or "").strip()
     if not fq or len(hits) <= 1:
+        return hits
+    if q and fq.lower() == q.lower():
         return hits
     from src.tools.web_retrieval import rerank_search_hits
 
-    return await rerank_search_hits(fq, hits)
+    return await rerank_search_hits(fq, hits, search_query=q)
 
 
-async def _web_search_httpx_ddg_html(
-    query: str, backend: str, news: bool, focus_query: str = ""
-) -> str | None:
+async def _run_ddg_html_httpx_search(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> tuple[list[dict[str, str]] | None, str, SearchAttempt]:
     """Plain HTTP GET to DDG HTML lite."""
     import httpx
 
-    ddg_timeout = float(config.get("web_search.timeouts.ddg", 15.0))
+    ddg_timeout = float(config.get("web_search.timeouts.ddg", 5.0))
     ddg_ua = config.get(
         "web_search.user_agents.ddg",
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -553,18 +652,29 @@ async def _web_search_httpx_ddg_html(
             resp.raise_for_status()
         text = resp.text
     except Exception as e:
-        logger.warning("httpx DDG search failed: %s", e)
-        return None
+        logger.debug("httpx DDG search failed: %s", e)
+        return (
+            None,
+            "",
+            SearchAttempt("tier2", "httpx_ddg_html", "network_error", str(e)[:120]),
+        )
 
     if detect_bot_block(text):
-        logger.warning("DDG HTML blocked by challenge page")
-        return None
+        logger.debug("DDG HTML blocked by challenge page")
+        return (
+            None,
+            "",
+            SearchAttempt(
+                "tier2",
+                "httpx_ddg_html",
+                "blocked_by_captcha",
+                "Bot challenge detected",
+            ),
+        )
 
-    # Some responses are minimal; try lxml parse
-    max_h = 15 if (focus_query or "").strip() else 5
+    max_h = 8 if (rerank_context or "").strip() else 5
     results = _parse_ddg_html_results(text, max_hits=max_h)
     if not results:
-        # Rare: anti-bot interstitial — try POST form DDG sometimes expects
         try:
             async with httpx.AsyncClient(
                 timeout=ddg_timeout, headers=headers, follow_redirects=True
@@ -578,13 +688,96 @@ async def _web_search_httpx_ddg_html(
         except Exception as e:
             logger.debug("DDG POST fallback failed: %s", e)
 
-    if not results:
+    if results:
+        return (
+            results,
+            "via HTTP (DDG HTML)",
+            SearchAttempt("tier2", "httpx_ddg_html", "ok"),
+        )
+    return (
+        None,
+        "",
+        SearchAttempt("tier2", "httpx_ddg_html", "empty", "No parseable hits"),
+    )
+
+
+async def _web_search_httpx_ddg_html(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> str | None:
+    hits, source, attempt = await _run_ddg_html_httpx_search(
+        query, backend, news, rerank_context
+    )
+    if not hits:
         return None
-    results = await _maybe_rerank_search_hits(focus_query, results)
-    return _format_ddg_hits(query, backend, news, results, "via HTTP (DDG HTML)")
+    hits = await _maybe_rerank_search_hits(rerank_context, hits, query=query)
+    return _format_ddg_hits(query, backend, news, hits, source)
 
 
-async def _google_search_playwright(query: str, focus_query: str = "") -> str:
+async def _run_searxng_search(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> tuple[list[dict[str, str]] | None, str, SearchAttempt]:
+    if not SEARXNG_URL:
+        return (
+            None,
+            "",
+            SearchAttempt("tier1.5", "searxng", "disabled", "SEARXNG_URL not set"),
+        )
+    try:
+        from src.tools.web_search_enhanced import searxng_search
+
+        categories = "news" if news else "general"
+        max_r = 8 if (rerank_context or "").strip() else 5
+        sx_hits = await searxng_search(query, categories=categories, max_results=max_r)
+        if sx_hits:
+            hits = [
+                {"title": h["title"], "href": h["href"], "body": h["body"]}
+                for h in sx_hits
+            ]
+            return hits, "via SearXNG", SearchAttempt("tier1.5", "searxng", "ok")
+        return None, "", SearchAttempt("tier1.5", "searxng", "empty", "No results")
+    except Exception as e:
+        return None, "", SearchAttempt("tier1.5", "searxng", "error", str(e)[:120])
+
+
+async def _run_ddgs_search(
+    query: str, backend: str, news: bool, rerank_context: str = ""
+) -> tuple[list[dict[str, str]] | None, str, SearchAttempt]:
+    DDGS = _get_ddgs_class()
+    if DDGS is None:
+        return (
+            None,
+            "",
+            SearchAttempt(
+                "tier2",
+                "ddgs",
+                "unavailable_dependency",
+                "duckduckgo-search not installed",
+            ),
+        )
+    try:
+        max_r = 8 if (rerank_context or "").strip() else 5
+
+        def _search():
+            import warnings
+
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", category=RuntimeWarning)
+                with DDGS() as ddgs:
+                    if news:
+                        return ddgs.news(query, backend=backend, max_results=max_r)
+                    return ddgs.text(query, backend=backend, max_results=max_r)
+
+        results = await asyncio.to_thread(_search)
+        if results:
+            hits = _normalize_hits(results, max_hits=max_r)
+            if hits:
+                return hits, "via DDGS", SearchAttempt("tier2", "ddgs", "ok")
+        return None, "", SearchAttempt("tier2", "ddgs", "empty", "No hits")
+    except Exception as e:
+        return None, "", SearchAttempt("tier2", "ddgs", "network_error", str(e)[:120])
+
+
+async def _google_search_playwright(query: str, rerank_context: str = "") -> str:
     """Fallback Google search using Playwright to handle fragile selectors or CAPTCHAs."""
     from bs4 import BeautifulSoup
     from playwright.async_api import async_playwright
@@ -609,28 +802,17 @@ async def _google_search_playwright(query: str, focus_query: str = "") -> str:
 
             results = []
 
-            # Google results usually sit in 'div.g'
             for g in soup.find_all("div", class_="g"):
                 title_el = g.find("h3")
                 link_el = g.find("a")
                 if title_el and link_el:
                     href = link_el.get("href")
                     if href and href.startswith("http"):
-                        # Extract snippet - find div for snippet or iterate children
-                        # Snippets often sit in -webkit-line-clamp divs or similar
-                        # We will make copies of title/link to not destroy soup, or clone
-                        # But simpler is getting all text excluding title/link
-                        title_text = title_el.get_text()
-
-                        # Copy 'g' and decompose title/link to get raw text snippet
-                        # Wait, decomposing modifies the tree. We can just use text extraction.
-                        # Using raw text for now
                         all_text = g.get_text(separator=" ", strip=True)
-                        snippet = all_text.replace(title_text, "").strip()
-
+                        snippet = all_text.replace(title_el.get_text(), "").strip()
                         results.append(
                             {
-                                "title": title_text,
+                                "title": title_el.get_text(),
                                 "href": href,
                                 "body": snippet[:200] + "..."
                                 if len(snippet) > 200
@@ -639,14 +821,9 @@ async def _google_search_playwright(query: str, focus_query: str = "") -> str:
                         )
 
             if not results:
-                # Let's try alternative selector for simple results
-                # Sometimes Google shows 'kp-blk' or other things
-                pass
-
-            if not results:
                 return f'No Google search results found for: "{query}" via Playwright.'
 
-            max_h = 15 if (focus_query or "").strip() else 5
+            max_h = 8 if (rerank_context or "").strip() else 5
             hits = [
                 {
                     "title": r["title"],
@@ -655,7 +832,7 @@ async def _google_search_playwright(query: str, focus_query: str = "") -> str:
                 }
                 for r in results[:max_h]
             ]
-            hits = await _maybe_rerank_search_hits(focus_query, hits)
+            hits = await _maybe_rerank_search_hits(rerank_context, hits, query=query)
             return _format_search_hits_markdown(
                 query, "google", False, hits, "via Playwright"
             )
@@ -665,7 +842,7 @@ async def _google_search_playwright(query: str, focus_query: str = "") -> str:
 
 
 async def _web_search_dynamic_playwright(
-    query: str, backend: str, news: bool, focus_query: str = ""
+    query: str, backend: str, news: bool, rerank_context: str = ""
 ) -> tuple[str | None, SearchAttempt]:
     if not WEB_SEARCH_ENABLE_BROWSER_FALLBACK:
         return None, SearchAttempt(
@@ -696,7 +873,7 @@ async def _web_search_dynamic_playwright(
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=True)
             page = await browser.new_page()
-            await page.goto(url, wait_until="networkidle", timeout=45000)
+            await page.goto(url, wait_until="networkidle", timeout=15000)
             html = await page.content()
             await browser.close()
     except Exception as e:
@@ -710,7 +887,7 @@ async def _web_search_dynamic_playwright(
             "tier3", "playwright_dynamic", "blocked_by_captcha", _bot_block_detail(html)
         )
 
-    max_h = 15 if (focus_query or "").strip() else 5
+    max_h = 8 if (rerank_context or "").strip() else 5
     hits = _parse_bing_html_results(html, max_hits=max_h)
     if not hits:
         hits = _parse_ddg_html_results(html, max_hits=max_h)
@@ -719,7 +896,7 @@ async def _web_search_dynamic_playwright(
             "tier3", "playwright_dynamic", "empty", "No parseable hits"
         )
 
-    hits = await _maybe_rerank_search_hits(focus_query, hits)
+    hits = await _maybe_rerank_search_hits(rerank_context, hits, query=query)
     return (
         _format_search_hits_markdown(
             query, backend, news, hits, "via Playwright dynamic"
@@ -733,32 +910,51 @@ async def web_search(
     query: str,
     backend: str = "auto",
     news: bool = False,
-    focus_query: str = "",
+    rerank_context: str = "",
 ) -> str:
     """
     Searches the web and returns top results.
 
-    Order: browser extension → curl_cffi → SearXNG (if SEARXNG_URL set) → DDGS → httpx → Playwright.
+    Order: browser extension → in-memory cache → wttr.in (weather) →
+    concurrent fast-first search race (curl_cffi / DDG / Bing / SearXNG / DDGS) → Playwright dynamic.
     ``backend="google"`` uses Playwright only.
 
     Use this to look up current information, documentation, definitions, or
     any topic the user asks about that isn't already in your knowledge.
 
     Args:
-        query: A clear, specific search query string.
+        query: A clear, specific search query string. MUST NOT BE EMPTY.
         backend: The search engine to use. Options: "auto" (default), "google", "bing", "duckduckgo", "wikipedia".
         news: Set to True if you are explicitly looking for CURRENT EVENTS,
               NEWS ARTICLES, or RECENT press releases.
-        focus_query: Optional. When set, reranks result snippets for relevance to this text
+        rerank_context: Optional. When set, reranks result snippets for relevance to this text
               (e.g. the user's precise question). Leave empty to keep default result order.
     """
+    if not query or not query.strip():
+        raise ValueError(
+            "The 'query' parameter cannot be empty. You must provide a valid search query."
+        )
+
     try:
         backend = (backend or "auto").strip().lower()
         attempts: list[SearchAttempt] = []
 
-        # Wrap the entire sequential search pipeline in an aggregate timeout
-        # to prevent cascading tier fallbacks from eating the eval window.
-        aggregate_timeout = float(config.get("web_search.timeouts.aggregate", 60.0))
+        # 0. Check in-memory search result cache (< 1ms)
+        from src.tools.web_retrieval import (
+            cache_search_hits,
+            get_cached_search_hits,
+        )
+
+        cached = await get_cached_search_hits(query, news)
+        if cached:
+            cached_hits = await _maybe_rerank_search_hits(
+                rerank_context, cached, query=query
+            )
+            return _format_search_hits_markdown(
+                query, backend, news, cached_hits, "via Cache (instant)"
+            )
+
+        aggregate_timeout = float(config.get("web_search.timeouts.aggregate", 12.0))
 
         async def _search_pipeline():
             # Browser extension path (Tier 0.2) — use if connected without blocking
@@ -785,8 +981,9 @@ async def web_search(
                     ext_hits = await dispatch_extension_search(target_url)
                     if ext_hits:
                         ext_hits = await _maybe_rerank_search_hits(
-                            focus_query, ext_hits
+                            rerank_context, ext_hits, query=query
                         )
+                        await cache_search_hits(query, news, ext_hits)
                         attempts.append(
                             SearchAttempt("tier0.2", "browser_extension", "ok")
                         )
@@ -808,7 +1005,7 @@ async def web_search(
 
             # Explicit backend handling
             if backend == "google":
-                return await _google_search_playwright(query, focus_query)
+                return await _google_search_playwright(query, rerank_context)
 
             # Weather fast path
             if not news:
@@ -825,112 +1022,109 @@ async def web_search(
                     )
                 )
 
-            # Tier 1B: curl_cffi browser-like TLS fallback
-            curl_out, curl_attempt = await _web_search_curl_cffi(
-                query, backend, news, focus_query
-            )
-            attempts.append(curl_attempt)
-            if curl_out:
-                return curl_out
+            # Fast-First Concurrent Search Racing
+            search_tasks = []
+            if backend in {"auto", "duckduckgo", "bing"}:
 
-            # Tier 1.5: SearXNG (opt-in self-hosted metasearch — requires SEARXNG_URL)
-            if SEARXNG_URL:
-                try:
-                    from src.tools.web_search_enhanced import searxng_search
-
-                    categories = "news" if news else "general"
-                    max_r = 15 if (focus_query or "").strip() else 8
-                    sx_hits = await searxng_search(
-                        query, categories=categories, max_results=max_r
+                async def _curl_task():
+                    res, attempt = await _web_search_curl_cffi(
+                        query, backend, news, rerank_context
                     )
-                    if sx_hits:
-                        hits = [
-                            {"title": h["title"], "href": h["href"], "body": h["body"]}
-                            for h in sx_hits
-                        ]
-                        hits = await _maybe_rerank_search_hits(focus_query, hits)
-                        attempts.append(SearchAttempt("tier1.5", "searxng", "ok"))
-                        return _format_search_hits_markdown(
-                            query, backend, news, hits, "via SearXNG"
+                    return res, attempt
+
+                async def _ddg_lite_task():
+                    res = await _web_search_ddg_lite_httpx(
+                        query, backend, news, rerank_context
+                    )
+                    return res, SearchAttempt(
+                        "tier2", "httpx_ddg_lite", "ok" if res else "empty"
+                    )
+
+                async def _bing_task():
+                    res = await _web_search_bing_httpx(
+                        query, backend, news, rerank_context
+                    )
+                    return res, SearchAttempt(
+                        "tier2", "httpx_bing_html", "ok" if res else "empty"
+                    )
+
+                async def _ddg_html_task():
+                    res = await _web_search_httpx_ddg_html(
+                        query, backend, news, rerank_context
+                    )
+                    return res, SearchAttempt(
+                        "tier2", "httpx_ddg_html", "ok" if res else "empty"
+                    )
+
+                async def _searxng_task():
+                    hits, source, attempt = await _run_searxng_search(
+                        query, backend, news, rerank_context
+                    )
+                    if hits:
+                        hits = await _maybe_rerank_search_hits(
+                            rerank_context, hits, query=query
                         )
-                    attempts.append(
-                        SearchAttempt("tier1.5", "searxng", "empty", "No results")
+                        await cache_search_hits(query, news, hits)
+                        return (
+                            _format_search_hits_markdown(
+                                query, backend, news, hits, source
+                            ),
+                            attempt,
+                        )
+                    return None, attempt
+
+                async def _ddgs_task():
+                    hits, source, attempt = await _run_ddgs_search(
+                        query, backend, news, rerank_context
                     )
-                except Exception as e:
-                    logger.warning("Error suppressed: %s", e)
-                    attempts.append(
-                        SearchAttempt("tier1.5", "searxng", "error", str(e)[:120])
-                    )
+                    if hits:
+                        hits = await _maybe_rerank_search_hits(
+                            rerank_context, hits, query=query
+                        )
+                        await cache_search_hits(query, news, hits)
+                        return (
+                            _format_search_hits_markdown(
+                                query, backend, news, hits, source
+                            ),
+                            attempt,
+                        )
+                    return None, attempt
 
-            # Tier 2: DDGS API
-            DDGS = _get_ddgs_class()
-            if DDGS is not None:
-                try:
-                    max_r = 15 if (focus_query or "").strip() else 5
+                if WEB_SEARCH_ENABLE_CURL_CFFI:
+                    search_tasks.append(asyncio.create_task(_curl_task()))
+                search_tasks.append(asyncio.create_task(_ddg_lite_task()))
+                search_tasks.append(asyncio.create_task(_bing_task()))
+                search_tasks.append(asyncio.create_task(_ddg_html_task()))
+                if SEARXNG_URL:
+                    search_tasks.append(asyncio.create_task(_searxng_task()))
+                if _get_ddgs_class() is not None:
+                    search_tasks.append(asyncio.create_task(_ddgs_task()))
 
-                    def _search():
-                        import warnings
+            if search_tasks:
+                winning_out: str | None = None
+                for fut in asyncio.as_completed(search_tasks):
+                    try:
+                        out, attempt = await fut
+                        if attempt:
+                            attempts.append(attempt)
+                        if out and not winning_out:
+                            winning_out = out
+                            # Cancel remaining running tasks immediately
+                            for t in search_tasks:
+                                if not t.done():
+                                    t.cancel()
+                            break
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception as e:
+                        logger.debug("Concurrent search branch error: %s", e)
 
-                        with warnings.catch_warnings():
-                            warnings.filterwarnings("ignore", category=RuntimeWarning)
-                            with DDGS() as ddgs:
-                                if news:
-                                    return ddgs.news(
-                                        query, backend=backend, max_results=max_r
-                                    )
-                                return ddgs.text(
-                                    query, backend=backend, max_results=max_r
-                                )
+                if winning_out:
+                    return winning_out
 
-                    results = await asyncio.to_thread(_search)
-                except Exception as e:
-                    logger.warning("Error suppressed: %s", e)
-                    attempts.append(
-                        SearchAttempt("tier2", "ddgs", "network_error", str(e)[:180])
-                    )
-                    results = None
-                else:
-                    if results:
-                        hits = _normalize_hits(results, max_hits=max_r)
-                        if hits:
-                            hits = await _maybe_rerank_search_hits(focus_query, hits)
-                            return _format_search_hits_markdown(
-                                query, backend, news, hits, "via DDGS"
-                            )
-                    attempts.append(SearchAttempt("tier2", "ddgs", "empty", "No hits"))
-            else:
-                attempts.append(
-                    SearchAttempt(
-                        "tier2",
-                        "ddgs",
-                        "unavailable_dependency",
-                        "duckduckgo-search not installed",
-                    )
-                )
-
-            # Tier 2C: legacy HTTP parsers
-            hx = await _web_search_httpx_ddg_html(query, backend, news, focus_query)
-            attempts.append(
-                SearchAttempt("tier2", "httpx_ddg_html", "ok" if hx else "empty")
-            )
-            if hx:
-                return hx
-            bi = await _web_search_bing_httpx(query, backend, news, focus_query)
-            attempts.append(
-                SearchAttempt("tier2", "httpx_bing_html", "ok" if bi else "empty")
-            )
-            if bi:
-                return bi
-            dl = await _web_search_ddg_lite_httpx(query, backend, news, focus_query)
-            attempts.append(
-                SearchAttempt("tier2", "httpx_ddg_lite", "ok" if dl else "empty")
-            )
-            if dl:
-                return dl
-
-            # Tier 3: dynamic browser fallback
+            # Tier 3: dynamic browser fallback if all fast concurrent backends failed
             dyn_out, dyn_attempt = await _web_search_dynamic_playwright(
-                query, backend, news, focus_query
+                query, backend, news, rerank_context
             )
             attempts.append(dyn_attempt)
             if dyn_out:
@@ -1014,23 +1208,23 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 
 @tool
 @retry(
-    stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=2, max=10),
+    stop=stop_after_attempt(2),
+    wait=wait_exponential(multiplier=1, min=1, max=3),
     retry=lambda retry_state: isinstance(
         retry_state.outcome.exception(), httpx.RequestError
     ),
     reraise=False,
 )
-async def fetch_webpage(url: str, focus_query: str = "") -> str:
+async def fetch_webpage(url: str, rerank_context: str = "") -> str:
     """
-    Fetches a webpage and returns readable text, or ranked excerpts when focus_query is set.
+    Fetches a webpage and returns readable text, or ranked excerpts when rerank_context is set.
 
-    After web_search, open 1–3 authoritative URLs with a precise ``focus_query`` matching
+    After web_search, open 1–3 authoritative URLs with a precise ``rerank_context`` matching
     what you need from the page; the tool returns embedding-ranked excerpts for long pages.
 
     Args:
         url: Full http(s) URL to fetch.
-        focus_query: What to extract (e.g. the user's question). When non-empty and the page
+        rerank_context: What to extract (e.g. the user's question). When non-empty and the page
             is long enough, returns numbered excerpts optimized for that query. When empty,
             returns a single truncated plain-text body (legacy behavior).
 
@@ -1052,9 +1246,14 @@ async def fetch_webpage(url: str, focus_query: str = "") -> str:
         "Chrome/120.0.0.0 Safari/537.36"
     }
 
+    fetch_timeout = float(config.get("web_search.timeouts.fetch", 6.0))
+
     try:
         async with httpx.AsyncClient(
-            timeout=15.0, headers=headers, follow_redirects=True, trust_env=False
+            timeout=fetch_timeout,
+            headers=headers,
+            follow_redirects=True,
+            trust_env=False,
         ) as client:
             try:
                 resp = await client.get(url)
@@ -1064,7 +1263,7 @@ async def fetch_webpage(url: str, focus_query: str = "") -> str:
                         "SSL error, retrying without verification for %s", url
                     )
                     async with httpx.AsyncClient(
-                        timeout=15.0,
+                        timeout=fetch_timeout,
                         headers=headers,
                         follow_redirects=True,
                         verify=False,
@@ -1089,7 +1288,9 @@ async def fetch_webpage(url: str, focus_query: str = "") -> str:
                     else (note + fb).strip()
                 )
 
-        pack = await rank_chunks_to_source_pack((focus_query or "").strip(), url, clean)
+        pack = await rank_chunks_to_source_pack(
+            (rerank_context or "").strip(), url, clean
+        )
         if pack:
             return f"📄 {pack}"
 

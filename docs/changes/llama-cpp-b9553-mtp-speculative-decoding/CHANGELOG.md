@@ -39,7 +39,7 @@ To eliminate external dependencies on LM Studio manual launch and empower Owlynn
   - Metal & Flash Attention: `-ngl 99 -fa on -fit off`
   - Context window: `-c 16384`
   - Author presets: `--top-p 0.95 --top-k 64 --repeat-penalty 1.1 --jinja --reasoning-format deepseek`
-  - Auto-path detection across `~/Documents/LM Studio/`, `/Volumes/KNV3_1TB/LM Studio Model/`, `.models/`, and custom env variables.
+  - Auto-path detection across `~/Documents/LM Studio/`, `~/.lmstudio/models/`, `.models/`, and custom env variables.
 
 ### D. Automated Startup Flow (`start.sh` & `setup.sh`)
 - **`start.sh`**: Step `[2/3]` now automatically starts `llama-server` in the background when port 1234 is not running, logs to `~/.owlynn/logs/llama_server.log`, waits for health check completion, and terminates it gracefully on `Ctrl+C`.

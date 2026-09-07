@@ -163,7 +163,7 @@ Session work (2026-06-10 → 2026-06-11): frontier eval investigation, harness f
 
 ## Related
 
-- [`docs/evaluations/local-frontier-eval-2026-06-11.md`](../../evaluations/local-frontier-eval-2026-06-11.md)
+- ``docs/evaluations/local-frontier-eval-2026-06-11.md``
 - [`docs/standards/EVALUATION.md`](../../standards/EVALUATION.md)
-- [`docs/MEMORY.md`](../../MEMORY.md)
+- [`docs/MEMORY.md`](../../debugging/MEMORY.md)
 - [`docs/guides/lm_studio.md`](../../guides/lm_studio.md)

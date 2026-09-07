@@ -30,6 +30,7 @@ START → memory_inject → [summarize_gate → auto_summarize] → router
 | Router misclassifies (simple sent to complex, or vice versa) | Small LLM hallucination or keyword bypass misfire | Check `router_info` WS event for `classification_source` | Adjust keyword patterns in router, check small LLM output |
 | Infinite loop (router → complex → tool → router) | Recursion limit not configured or graph edge misconfigured | Check iteration count in LangGraph stream | Set `recursion_limit` in graph config (default: 15) |
 | Agent produces no response (empty output) | LLM returned empty content or network error swallowed | Check LangGraph stream for error events | Add timeout and error handling in complex/simple nodes |
+| Tool retry death spiral (complex → tool → complex) | LLM repeatedly failing to construct a valid tool call | Check `_consecutive_tool_errors` in AgentState | We now cap consecutive tool errors at 2 and inject a hard SYSTEM boundary to stop the loop. |
 | `ToolMessage` not followed by `AIMessage` | Tool node produced no output or graph edge broken | Check graph state after `tool_action` node | Verify tool execution completed and edge to `complex_llm` exists |
 | Security proxy blocks ALL tools | `SENSITIVE_TOOLS` set too broad or all tools flagged | Check `security_proxy.py` `SENSITIVE_TOOLS` set | Ensure only truly sensitive tools are in the set |
 | Summarize node compresses unnecessarily | Token estimation heuristic overestimates usage | Check `summarize_gate` condition (85% threshold) | Tune threshold or improve token counting |
@@ -258,9 +259,9 @@ INFO:src.agent.nodes.summarize:Active tokens 3200/10000 (32%), skipping summariz
 
 - **`print()` → logger**: All nodes now use structured logging via `src/config/logging_config.py`. See [STATUS.md](../STATUS.md).
 - **Bare `raise` in complex.py**: Replaced with graceful error message. See [STATUS.md](../STATUS.md).
-- **Denied tools tracking**: Denied tool names accumulate in `AgentState.denied_tools` to prevent LLM retries. See [AGENT_FLOW.md](../AGENT_FLOW.md) for details.
-- **Auto-summarize**: Wired between `memory_inject` and `router` with 85% threshold. See [AGENT_FLOW.md](../AGENT_FLOW.md).
-- See also: [architecture/overview.md](../architecture/overview.md) and [AGENT_FLOW.md](../AGENT_FLOW.md) for full graph flow.
+- **Denied tools tracking**: Denied tool names accumulate in `AgentState.denied_tools` to prevent LLM retries. See [AGENT_FLOW.md](../architecture/AGENT_FLOW.md) for details.
+- **Auto-summarize**: Wired between `memory_inject` and `router` with 85% threshold. See [AGENT_FLOW.md](../architecture/AGENT_FLOW.md).
+- See also: [architecture/overview.md](../architecture/overview.md) and [AGENT_FLOW.md](../architecture/AGENT_FLOW.md) for full graph flow.
 
 ## Related
 

@@ -74,6 +74,6 @@ User sends PDF attachment
 
 ## Related
 
-- [`docs/PERFORMANCE_SLOS.md`](../../PERFORMANCE_SLOS.md) — memory budget
+- [`docs/PERFORMANCE_SLOS.md`](../../standards/PERFORMANCE_SLOS.md) — memory budget
 - [`src/integrations/stirling_pdf.py`](../../../src/integrations/stirling_pdf.py) — StirlingPDF client
 - [`src/pdf/intake.py`](../../../src/pdf/intake.py) — unified PDF intake

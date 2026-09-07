@@ -291,7 +291,7 @@ Run JSON includes `strict_cloud: true` and `qwen_fallback_turns[]` with `fallbac
 
 **Cloud tool-loop (BUG-27):** Completed `write_workspace_file` tool-call args are compacted in `cloud_payload.py` before DeepSeek replay so round-2 invokes do not resend multi-KB `content` blobs. Config: `tool_output.max_api_tool_arg_chars` (default 2048).
 
-Canonical strict-cloud report: [`docs/evaluations/strict-cloud-debug-2026-06-16.md`](../evaluations/strict-cloud-debug-2026-06-16.md).
+Canonical strict-cloud report: [`docs/evaluations/strict-cloud-debug-2026-06-16.md`](../evaluations/model-benchmark-2026-06-27.md).
 
 ```bash
 # Educator / UID10667 PDF study (5 turns, learning mode):
@@ -392,9 +392,9 @@ After each significant frontier run:
 
 ## Related
 
-- [`docs/AGENT_FLOW.md`](../AGENT_FLOW.md) — graph topology
-- [`docs/CLOUD-LLM-ARCHITECTURE.md`](../CLOUD-LLM-ARCHITECTURE.md) — cloud + vision proxy
+- [`docs/AGENT_FLOW.md`](../architecture/AGENT_FLOW.md) — graph topology
+- [`docs/CLOUD-LLM-ARCHITECTURE.md`](../architecture/CLOUD-LLM-ARCHITECTURE.md) — cloud + vision proxy
 - [`docs/guides/cloud-multi-turn-context.md`](../guides/cloud-multi-turn-context.md) — KV cache
-- [`docs/MEMORY.md`](../MEMORY.md) — STM/LTM/personal memory
-- [`docs/PROJECT_GUIDE.md`](../PROJECT_GUIDE.md) — CI table + root layout
-- [`docs/BUG-TRACKER.md`](../BUG-TRACKER.md) — BUG-13..16
+- [`docs/MEMORY.md`](../debugging/MEMORY.md) — STM/LTM/personal memory
+- [`docs/PROJECT_GUIDE.md`](../development/PROJECT_GUIDE.md) — CI table + root layout
+- [`docs/BUG-TRACKER.md`](../archive/BUG-TRACKER.md) — BUG-13..16

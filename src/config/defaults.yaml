@@ -23,13 +23,6 @@ server:
 external_services:
   searxng:
     url: ""                  # SEARXNG_URL env (e.g. "http://localhost:8888")
-  stirling_pdf:
-    url: "http://localhost:8090"   # STIRLING_PDF_URL env
-    api_key: ""                    # STIRLING_PDF_API_KEY env
-    enabled: true                  # STIRLING_PDF_ENABLED env
-    timeout_seconds: 120           # STIRLING_PDF_TIMEOUT_SECONDS env
-    ocr_languages: "eng"           # STIRLING_PDF_OCR_LANGUAGES env
-    min_text_chars: 50             # STIRLING_PDF_MIN_TEXT_CHARS env
   lm_studio:
     base_url: "http://127.0.0.1:1234/v1"   # SMALL_LLM_BASE_URL / MEDIUM_LLM_BASE_URL env
     management_url: "http://127.0.0.1:1234"  # For SwapManager API calls
@@ -47,12 +40,6 @@ startup:
   warmup: true
   idle_unload_minutes: 15  # Unload local LLM from LM Studio after N mins idle (0 = disabled)
 
-# ── Services ─────────────────────────────────────────────────────────────────
-services:
-  stirling_pdf:
-    idle_shutdown: true   # Stop StirlingPDF after idle; restart on-demand (saves ~200-300MB)
-    idle_minutes: 10      # How long to wait before stopping the container
-
 # ── Models — AI/LLM Configuration ────────────────────────────────────────────
 # ── Model Architecture (Single Source of Truth) ──────────────────────────────
 # 1. Main Local Model: gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m — Primary Local Workhorse (Routing, Simple, Complex Reasoning, Extraction, Pentest)
@@ -61,17 +48,16 @@ services:
 # 4. Dedicated Offline Pentest Model: gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m (90% tool accuracy, 53 tok/s)
 # 5. Cloud Model: DeepSeek V4 — Optional cloud offloading (on Battery / Eco-Mode or explicit Cloud Switch)
 models:
-  provider: "lm_studio"                       # "lm_studio" or "ollama"
+  provider: "llama.cpp"                       # "llama.cpp" or "ollama"
 
   # ── 1. Main Local Model (Unified 12B Agentic Architecture) ─────────────────
   main:
-    base_url: "http://127.0.0.1:1234/v1"      # MAIN_LLM_BASE_URL env
+    base_url: "http://127.0.0.1:8080/v1"      # MAIN_LLM_BASE_URL env
     model_name: "gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m"
-    lm_studio_model_key: "gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m"  # For model swap API
     temperature: 0.1                          # Low temp for consistent routing classification
     max_tokens: 8192                          # Token budget for responses/extraction/reasoning
     max_output_tokens: 8192
-    context_window: 16384                     # 16k context window (matches LM Studio)
+    context_window: 16384                     # 16k context window
     timeout: 180                              # Allow up to 180s for complex reasoning tasks
     stop:
       - "<end_of_turn>"
@@ -85,13 +71,12 @@ models:
       top_p: 0.95
       top_k: 64
       repeat_penalty: 1.1
-      keep_alive: -1                          # Keep loaded in LM Studio
+      keep_alive: -1                          # Keep loaded in memory
 
   # ── 2. Vision Transcription Proxy Model ────────────────────────────────────
   vision:
-    base_url: "http://127.0.0.1:1234/v1"      # VISION_LLM_BASE_URL env
+    base_url: "http://127.0.0.1:8080/v1"      # VISION_LLM_BASE_URL env
     model_name: "baidu.unlimited-ocr"
-    lm_studio_model_key: "baidu.unlimited-ocr"  # For model swap API
     temperature: 0.1
     max_tokens: 8192
     max_output_tokens: 8192
@@ -103,16 +88,15 @@ models:
 
   # ── 3. Vector Embedding Model (1024 dims) ──────────────────────────────────
   embedding:
-    base_url: "http://127.0.0.1:1234/v1"      # EMBEDDING_LLM_BASE_URL env
+    base_url: "http://127.0.0.1:1235/v1"      # EMBEDDING_LLM_BASE_URL env
     model_name: "text-embedding-mxbai-embed-large-v1"
     dims: 1024
     timeout: 30.0
 
   # ── 4. Dedicated Offline Pentest Model ─────────────────────────────────────
   pentest:
-    base_url: "http://127.0.0.1:1234/v1"      # PENTEST_LLM_BASE_URL env
+    base_url: "http://127.0.0.1:8080/v1"      # PENTEST_LLM_BASE_URL env
     model_name: "gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m"  # 90% tool accuracy, 94% command gen (53 tok/s)
-    lm_studio_model_key: "gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m"  # For model swap API
     temperature: 0.2
     max_tokens: 8192                          # Output token budget
     max_output_tokens: 8192
@@ -287,24 +271,28 @@ browser_extension:
 
 # ── Web Search ───────────────────────────────────────────────────────────────
 web_search:
-  timeout_seconds: 22
+  timeout_seconds: 6
   enable_curl_cffi: true
   enable_browser_fallback: true
 
-  # Per-backend timeouts (reduced to avoid cumulative delays)
+  # Per-backend timeouts (reduced for fast-first concurrent racing)
   timeouts:
-    weather: 10.0
-    bing: 15.0
-    ddg: 15.0
-    cloud_connectivity_check: 15.0
-    extension: 15.0
-    aggregate: 60.0                        # Total web_search pipeline cap
+    weather: 4.0
+    curl_cffi: 5.0
+    bing: 5.0
+    ddg: 5.0
+    searxng: 4.0
+    fetch: 6.0
+    cloud_connectivity_check: 10.0
+    extension: 10.0
+    aggregate: 12.0                        # Total web_search pipeline cap
 
   # User-Agent strings
   user_agents:
     bing: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
     ddg: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     weather: "Owlynn/1.0 (weather lookup; +https://github.com/chubin/wttr.in)"
+
 
   fetch_min_meaningful_text: 100
 
@@ -413,8 +401,9 @@ tool_output:
   max_tool_output_chars: 20000
   # Multi-turn prefills: prior-turn tool blobs dominate TTFT (topic-drift E2E T3 ~137s).
   prior_turn_max_chars: 150               # Soft-cap ToolMessages before latest human
-  current_turn_max_chars: 2000            # Cap in-turn tool payloads sent to the LLM
+  current_turn_max_chars: 1200            # Cap in-turn tool payloads sent to the LLM (faster prefill)
   max_api_tool_arg_chars: 2048          # Cap tool-call arg strings in cloud API replay
+
   max_read_chars: 20000
   max_notebook_chars: 8000
   max_inline_pdf_chars: 16000

@@ -42,7 +42,12 @@ from src.api.shared import (
     serialize_message,
 )
 from src.config.audit_log import audit_info
-from src.memory.semantic_cache import check_semantic_cache, store_semantic_cache
+from src.memory.semantic_cache import (
+    check_semantic_cache,
+    is_context_dependent_prompt,
+    store_semantic_cache,
+)
+from src.memory.thought_graph import clean_topic_title
 from src.tools.notebook_libs import parse_chart_artifact
 
 
@@ -67,6 +72,17 @@ def _stamp_ttft_if_needed(timing: dict, payload: dict, *, thread_id: str) -> Non
     ttft_ms = int((time.monotonic() - t0) * 1000)
     timing["ttft_ms"] = ttft_ms
     audit_info("api.ws", "ttft", ttft_ms=ttft_ms, thread_id=thread_id)
+
+    if ttft_ms > 15000:
+        from src.config.trace_writer import get_trace_writer
+
+        get_trace_writer().write(
+            thread_id,
+            {
+                "type": "error",
+                "anomaly": f"TTFT anomaly: Took {ttft_ms}ms (>15s) to generate first token.",
+            },
+        )
 
 
 def _finalize_turn_timing(timing: dict, *, thread_id: str) -> None:
@@ -927,16 +943,55 @@ async def websocket_endpoint(websocket: WebSocket, thread_id: str):
                             ) -> None:
                                 try:
                                     from src.memory.thought_graph import (
+                                        clean_topic_title,
                                         thought_graph_manager,
                                     )
 
-                                    refined = await generate_chat_title_router_llm(
-                                        job.get("prompt") or "",
-                                        file_names=job.get("files") or [],
+                                    prompt_text = job.get("prompt") or ""
+                                    fast_clean = clean_topic_title(
+                                        prompt_text, max_chars=28
                                     )
-                                    if refined and str(refined).strip():
+                                    # If fast clean extracted a clear short title, use it directly without GPU contention
+                                    if (
+                                        fast_clean
+                                        and fast_clean not in {"Thought", "New Thread"}
+                                        and len(fast_clean) <= 24
+                                    ):
+                                        cleaned_title = fast_clean
+                                    else:
+                                        refined = await generate_chat_title_router_llm(
+                                            prompt_text,
+                                            file_names=job.get("files") or [],
+                                        )
+                                        cleaned_title = (
+                                            clean_topic_title(refined, max_chars=28)
+                                            if refined
+                                            else fast_clean or "Thought"
+                                        )
+
+                                    if cleaned_title and cleaned_title != "Thought":
                                         await thought_graph_manager.update_node(
-                                            job["chat_id"], title=str(refined).strip()
+                                            job["chat_id"], title=cleaned_title
+                                        )
+                                        # Auto-link node into semantic thought graph
+                                        await thought_graph_manager.auto_link_node(
+                                            node_id=job["chat_id"],
+                                            summary_text=f"Topic: {cleaned_title} | Query: {prompt_text[:200]}",
+                                        )
+                                        # Send directly without correlation_id so UI generating state is unaffected
+                                        await websocket.send_json(
+                                            {
+                                                "type": "chat_renamed",
+                                                "chat_id": job["chat_id"],
+                                                "title": cleaned_title,
+                                            }
+                                        )
+                                        await websocket.send_json(
+                                            {
+                                                "type": "graph_updated",
+                                                "node_id": job["chat_id"],
+                                                "title": cleaned_title,
+                                            }
                                         )
                                 except Exception as exc:
                                     logger.debug(
@@ -1110,10 +1165,15 @@ async def websocket_endpoint(websocket: WebSocket, thread_id: str):
             ):
                 chat_id = thread_id
                 file_names = [f.get("name", "") for f in files if f.get("name")]
-                heuristic = " ".join((user_input or "").strip().split())[:56]
-                if file_names and not heuristic:
-                    heuristic = f"Files: {', '.join(file_names[:2])}"[:56]
-                title = heuristic or "New Thought"
+                clean_initial = clean_topic_title(user_input, max_chars=28)
+                if clean_initial and clean_initial != "Thought":
+                    title = clean_initial
+                elif file_names:
+                    title = clean_topic_title(
+                        f"Files: {', '.join(file_names[:2])}", max_chars=28
+                    )
+                else:
+                    title = "New Thread"
 
                 try:
                     from src.memory.thought_graph import thought_graph_manager
@@ -1125,6 +1185,7 @@ async def websocket_endpoint(websocket: WebSocket, thread_id: str):
                         mode=node_mode,
                         scenario_id=scenario_id,
                     )
+                    await thought_graph_manager.update_node(chat_id, title=title)
 
                     parent_node = payload.get("parent_thread_id") or payload.get(
                         "branch_from"
@@ -1172,11 +1233,19 @@ async def websocket_endpoint(websocket: WebSocket, thread_id: str):
 
             # ── Semantic Cache Check ───────────────────────────────────────
             # Skip cache for pentest mode (always local, no caching), multi-modal
-            # payloads (images), or when files are attached.
+            # payloads (images), attached files, context-dependent prompts (pronouns/follow-ups),
+            # or when session already has multi-turn history.
+            has_history = bool(
+                thread_id in sessions
+                and sessions[thread_id].event_buffer
+                and len(sessions[thread_id].event_buffer) > 0
+            )
             _skip_cache = (
                 scenario_id == "pentest"
                 or bool(files)
                 or not isinstance(message_content, str)
+                or is_context_dependent_prompt(user_input)
+                or has_history
             )
             cached_answer = None
             if not _skip_cache and not _first_thread_turn:

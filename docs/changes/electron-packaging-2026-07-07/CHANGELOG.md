@@ -120,5 +120,5 @@ Close: X button hides window (backend runs), Cmd+Q quits (backend stops)
 
 ## Related
 
-- [`docs/guides/app-release.md`](../guides/app-release.md) — full release guide
-- [`docs/STATUS.md`](../STATUS.md) — project status tracker
+- [`docs/guides/app-release.md`](../../guides/app-release.md) — full release guide
+- [`docs/STATUS.md`](../../STATUS.md) — project status tracker
