@@ -1,7 +1,7 @@
 ---
 status: active
 category: architecture
-last_updated: 2026-08-26
+last_updated: 2026-09-08
 owner: ai-agent
 audience: agent
 ---
@@ -24,6 +24,10 @@ Postgres is the durable hub. Redis and Qdrant are **not** on the live memory pat
 | Profile / persona | JSON under `data/` | Files (survive Postgres outage) |
 
 **HTTP:** Canonical LTM REST paths are `/api/memory/*`. Legacy `/api/mem0/*` aliases remain. The `mem0_uid` DB column name is unchanged (shim over pgvector — not the Mem0 library).
+
+### Threadsafe Event Loop Bridge for Sync Tools
+
+LangGraph runs synchronous agent tools (such as `recall_all_memories` in `src/tools/core_tools.py`) inside worker threads via `anyio.to_thread.run_sync`. Because SQLAlchemy asyncpg connections and connection pools are strictly bound to the event loop on which they were instantiated, worker threads must not invoke `asyncio.run()` on the shared engine. Instead, `src/models/db.py` captures the main FastAPI event loop at startup via `set_main_loop(app.state.loop)`, and `_run_async` in `src/memory/long_term.py` uses `asyncio.run_coroutine_threadsafe(coro, main_loop).result()` to execute asyncpg queries directly on the primary event loop. Furthermore, `recall_all_memories` automatically falls back to `owner` global facts when project-scoped vector queries yield no matches.
 
 ## Checkpoints
 

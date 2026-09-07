@@ -50,7 +50,7 @@ manifest:
     status: active
     category: architecture
     audience: agent
-    last_updated: '2026-08-26'
+    last_updated: '2026-09-08'
   - path: docs/architecture/VISION_PROXY.md
     status: active
     category: architecture
@@ -65,7 +65,7 @@ manifest:
     status: active
     category: architecture
     audience: agent
-    last_updated: '2026-08-26'
+    last_updated: '2026-09-08'
   - path: docs/features/WEB_SEARCH.md
     status: active
     category: architecture

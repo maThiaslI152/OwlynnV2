@@ -1,7 +1,7 @@
 ---
 status: active
 category: architecture
-last_updated: 2026-08-26
+last_updated: 2026-09-08
 owner: ai-agent
 audience: agent
 ---
