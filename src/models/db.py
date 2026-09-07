@@ -1,6 +1,19 @@
+import asyncio
 import os
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+_main_loop: asyncio.AbstractEventLoop | None = None
+
+
+def set_main_loop(loop: asyncio.AbstractEventLoop) -> None:
+    global _main_loop
+    _main_loop = loop
+
+
+def get_main_loop() -> asyncio.AbstractEventLoop | None:
+    return _main_loop
+
 
 # Get DATABASE_URL from env, default to an sqlite in-memory for tests/dev if missing,
 # but our docker-compose sets it to postgresql+asyncpg

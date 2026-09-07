@@ -414,26 +414,27 @@ def recall_all_memories(query: str = "", project_id: str = "", tags: str = "") -
 
         tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
 
-        if is_struggle_recall_query(search_query):
-            results = fetch_study_struggle_memories(mem0_memory, user_id, search_query)
-            if not results:
-                results_dict = mem0_memory.search(
-                    search_query, filters={"user_id": user_id}, limit=20
+        def _do_search(uid: str):
+            if is_struggle_recall_query(search_query):
+                res = fetch_study_struggle_memories(mem0_memory, uid, search_query)
+                if not res:
+                    rd = mem0_memory.search(
+                        search_query, filters={"user_id": uid}, limit=20
+                    )
+                    return rd.get("results", []) if isinstance(rd, dict) else rd
+                return res
+            else:
+                rd = mem0_memory.search(
+                    search_query, filters={"user_id": uid}, limit=20
                 )
-                results = (
-                    results_dict.get("results", [])
-                    if isinstance(results_dict, dict)
-                    else results_dict
-                )
-        else:
-            results_dict = mem0_memory.search(
-                search_query, filters={"user_id": user_id}, limit=20
-            )
-            results = (
-                results_dict.get("results", [])
-                if isinstance(results_dict, dict)
-                else results_dict
-            )
+                return rd.get("results", []) if isinstance(rd, dict) else rd
+
+        results = _do_search(user_id)
+        if not results and user_id != "owner":
+            owner_results = _do_search("owner")
+            if owner_results:
+                results = owner_results
+                user_id = "owner"
 
         if tag_list:
             results = _filter_memories_by_tags(results or [], tag_list)

@@ -81,7 +81,7 @@ async def api_memory_search(query: str = "", limit: int = 50, project_id: str = 
     try:
         user_id = f"project:{project_id}" if project_id else "owner"
         search_query = query if query else " "
-        results_dict = mem0_memory.search(
+        results_dict = await mem0_memory.asearch(
             search_query, filters={"user_id": user_id}, limit=limit
         )
         results = (
@@ -115,7 +115,9 @@ async def api_memory_count(project_id: str = ""):
         return {"status": "error", "message": _LTM_UNAVAILABLE, "count": 0}
     try:
         user_id = f"project:{project_id}" if project_id else "owner"
-        results_dict = mem0_memory.search(" ", filters={"user_id": user_id}, limit=1000)
+        results_dict = await mem0_memory.asearch(
+            " ", filters={"user_id": user_id}, limit=1000
+        )
         results = (
             results_dict.get("results", [])
             if isinstance(results_dict, dict)
@@ -142,7 +144,7 @@ async def api_memory_add(body: dict):
         if not memory_text:
             return {"status": "error", "message": "memory text is required"}
         user_id = body.get("user_id", "owner")
-        mem0_memory.add(memory_text, user_id=user_id)
+        await mem0_memory.aadd(memory_text, user_id=user_id)
         return {"status": "ok", "message": f"Added memory for {user_id}"}
     except Exception as e:
         logger.error("Error adding memory: %s", e)
@@ -162,7 +164,7 @@ async def api_memory_delete(body: dict):
         memory_id = body.get("memory_id", "")
         if not memory_id:
             return {"status": "error", "message": "memory_id is required"}
-        mem0_memory.delete(memory_id=memory_id)
+        await mem0_memory.adelete(memory_id=memory_id)
         return {"status": "ok", "message": f"Deleted memory {memory_id}"}
     except Exception as e:
         logger.error("Error: %s", e)
@@ -180,7 +182,7 @@ async def api_memory_clear(body: dict):
         return {"status": "error", "message": _LTM_UNAVAILABLE}
     try:
         user_id = body.get("user_id", "owner")
-        mem0_memory.delete_all(user_id=user_id)
+        await mem0_memory.adelete_all(user_id=user_id)
         return (
             {"status": "ok", "message": f"Cleared all memories for {user_id}"}
             if user_id
@@ -198,7 +200,7 @@ async def api_memory_reset():
     if mem0_memory is None:
         return {"status": "error", "message": _LTM_UNAVAILABLE}
     try:
-        mem0_memory.reset()
+        await mem0_memory.areset()
         return {"status": "ok", "message": "All long-term memories reset"}
     except Exception as e:
         logger.error("Error: %s", e)

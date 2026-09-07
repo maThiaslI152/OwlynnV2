@@ -405,19 +405,38 @@ class LongTermMemory:
 def _run_async(coro):
     """Run an async coroutine from synchronous code.
 
-    If called outside an event loop, we use ``asyncio.run``.
-    If called from within a running event loop thread, we run it in a separate
-    thread via a ThreadPoolExecutor to prevent deadlocking the active loop.
+    When called from worker threads (e.g. LangGraph tool execution), schedules
+    the coroutine on the main FastAPI event loop where AsyncSessionLocal / asyncpg
+    engine lives, preventing cross-loop protocol errors.
     """
+    from src.models.db import get_main_loop
+
+    main_loop = get_main_loop()
+
     try:
-        asyncio.get_running_loop()
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+
+    if main_loop is not None and main_loop.is_running():
+        if current_loop is not main_loop:
+            future = asyncio.run_coroutine_threadsafe(coro, main_loop)
+            return future.result()
+        else:
+            import concurrent.futures
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(asyncio.run, coro)
+                return future.result()
+
+    if current_loop is not None and current_loop.is_running():
         import concurrent.futures
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             future = pool.submit(asyncio.run, coro)
             return future.result()
-    except RuntimeError:
-        return asyncio.run(coro)
+
+    return asyncio.run(coro)
 
 
 class _SyncMemoryShim:
@@ -456,6 +475,12 @@ class _SyncMemoryShim:
         uid = user_id or kwargs.get("user_id")
         meta = metadata or kwargs.get("metadata")
         return await _async_delete(memory_id=mid, user_id=uid, metadata=meta)
+
+    async def adelete_all(self, user_id: str = "") -> bool:
+        return await _async_delete_all(user_id)
+
+    async def areset(self) -> bool:
+        return await _async_reset()
 
     def add(
         self,

@@ -167,6 +167,9 @@ async def lifespan(app: FastAPI):
 
     # Preserve loop for async dispatchs from sync threads
     app.state.loop = asyncio.get_running_loop()
+    from src.models.db import set_main_loop
+
+    set_main_loop(app.state.loop)
 
     # Initialize the LangGraph Agent Engine Singleton asynchronously
     app.state.agent = await init_agent()
