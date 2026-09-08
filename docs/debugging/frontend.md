@@ -1,7 +1,7 @@
 ---
 status: active
 category: debugging
-last_updated: 2026-05-31
+last_updated: 2026-09-08
 owner: human
 ---
 
@@ -51,7 +51,7 @@ cd frontend-v2 && npm run lint 2>/dev/null || echo "No lint script configured"
 
 ### Browser DevTools Checks
 
-1. **Console**: Check for JS errors, unhandled promise rejections, Tauri IPC `undefined` errors.
+1. **Console**: Check for JS errors, unhandled promise rejections, Electron IPC (`window.electronAPI`) `undefined` errors.
 2. **Network → WS tab**: Select the WebSocket connection, inspect sent/received frames.
    - Expected: First frame from client is a JSON chat message. Server responds with `status`, `chunk`, `router_info`, `model_info`, `message` events.
    - If no frames appear: WebSocket not connecting. See [backend-api.md](backend-api.md) Procedure 2.
@@ -206,7 +206,7 @@ Expected message sequence for a normal chat:
 
 2. For failing tests, check:
    - **Missing browser API polyfills**: `vitest.config.ts` setup file must polyfill `crypto.subtle`, `URL.createObjectURL`, `navigator.clipboard` for jsdom.
-   - **Component test props**: Components that accept `bridge` prop need it in tests (Tauri globals unavailable in jsdom).
+   - **Component test props**: Components that accept `bridge` prop need it in tests (Electron globals unavailable in jsdom).
    - **WebSocket mocks**: Tests that import `wsClient` may need mocking.
 
 3. Run a single failing test file:
@@ -222,7 +222,7 @@ Expected message sequence for a normal chat:
 ## Known Fixes
 
 - **WebSocket transport regression tests**: Added in Phase 1 — tests cover malformed JSON, lifecycle callbacks, send-gating, disconnect cleanup. See [STATUS.md](../STATUS.md).
-- **Component testability**: Components refactored to accept optional `bridge` prop for testing without Tauri globals.
+- **Component testability**: Components refactored to accept optional `bridge` prop for testing without Electron globals.
 - **Browser API polyfills**: `vitest.config.ts` setup file provides `crypto.subtle`, `URL.createObjectURL`, `navigator.clipboard`.
 - **Stale closure patterns**: Known concern from browser audit — `useCallback` with complex dependency chains. See [BUG-ANALYSIS.md](README.md) section "Concerns".
 - **Silent error handling**: Known concern — multiple try/catch blocks swallow errors in chat title generation, profile updates. See [BUG-ANALYSIS.md](README.md).

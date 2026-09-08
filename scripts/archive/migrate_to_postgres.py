@@ -103,7 +103,10 @@ async def migrate_topics(session) -> int:
                     .values(**vals)
                     .on_conflict_do_update(
                         index_elements=["category", "name"],
-                        set_={"occurrences": vals["occurrences"], "strength": vals["strength"]},
+                        set_={
+                            "occurrences": vals["occurrences"],
+                            "strength": vals["strength"],
+                        },
                     )
                 )
             count += 1
@@ -158,7 +161,9 @@ async def migrate_conversations(session) -> int:
             summary_text=row.get("summary_text", ""),
         )
         if not DRY_RUN:
-            await session.execute(pg_insert(Conversation).values(**vals).on_conflict_do_nothing())
+            await session.execute(
+                pg_insert(Conversation).values(**vals).on_conflict_do_nothing()
+            )
         count += 1
     return count
 
@@ -389,7 +394,11 @@ async def migrate_pentest_engagements(session) -> int:
                 evid = evt.get("id", "")
                 if not evid:
                     continue
-                extra = {k: v for k, v in evt.items() if k not in ("id", "timestamp", "type", "summary")}
+                extra = {
+                    k: v
+                    for k, v in evt.items()
+                    if k not in ("id", "timestamp", "type", "summary")
+                }
                 await session.execute(
                     pg_insert(PentestTimeline)
                     .values(
@@ -423,6 +432,7 @@ def _parse_dt(val):
     if not val:
         return None
     from datetime import datetime, timezone
+
     try:
         dt = datetime.fromisoformat(str(val).replace("Z", "+00:00"))
         if dt.tzinfo is None:
@@ -499,7 +509,11 @@ async def main(dry_run: bool) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Migrate OwlynnV2 JSON data to PostgreSQL.")
-    parser.add_argument("--dry-run", action="store_true", help="Simulate migration without writes.")
+    parser = argparse.ArgumentParser(
+        description="Migrate OwlynnV2 JSON data to PostgreSQL."
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Simulate migration without writes."
+    )
     args = parser.parse_args()
     asyncio.run(main(dry_run=args.dry_run))

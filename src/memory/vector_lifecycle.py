@@ -154,7 +154,7 @@ class VectorLifecycleManager:
         if memory is not None:
             try:
                 # Mem0 uses user_id="project:{project_id}"
-                memory.delete_all(user_id=f"project:{project_id}")
+                await memory.adelete_all(user_id=f"project:{project_id}")
             except Exception as e:
                 logger.warning(
                     f"Failed to clear Mem0 vectors for project {project_id}: {e}"

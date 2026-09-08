@@ -12,7 +12,7 @@ audience: agent
 
 ## Overview
 
-Postgres is the durable hub. Redis and Qdrant are **not** on the live memory path. `start.sh` uses `docker-compose.mvp.yml` (Postgres + optional StirlingPDF only). Postgres container `mem_limit: 768m`; recommend Podman machine **4 GB** RAM so the VM does not OOM under load (see `docs/guides/dev-startup.md`).
+Postgres is the durable hub. Redis and Qdrant are **not** on the live memory path. `start.sh` uses `docker-compose.mvp.yml` (Postgres pgvector only). Postgres container `mem_limit: 768m`; recommend Podman machine **4 GB** RAM so the VM does not OOM under load (see `docs/guides/dev-startup.md`).
 
 | Store | Module | Backend |
 |-------|--------|---------|

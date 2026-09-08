@@ -8,12 +8,12 @@ audience: agent
 
 # docs/INDEX.md — Machine Manifest
 
-> **Purpose:** Machine-readable index of documentation paths with audience tags for agent filtering. Version 38.
+> **Purpose:** Machine-readable index of documentation paths with audience tags for agent filtering. Version 39.
 
 ```yaml
 manifest:
-  version: 38
-  generated: '2026-09-08T03:15:00Z'
+  version: 39
+  generated: '2026-09-08T03:30:00Z'
   total_files: 192
   files:
   - path: docs/architecture/ADR.md
@@ -107,6 +107,16 @@ manifest:
     audience: agent
     last_updated: '2026-08-26'
   - path: docs/changes/pipeline-langgraph-stability/CHANGELOG.md
+    status: active
+    category: changelog
+    audience: agent
+    last_updated: '2026-09-08'
+  - path: docs/changes/architecture-upgrades/CHANGELOG.md
+    status: active
+    category: changelog
+    audience: agent
+    last_updated: '2026-08-27'
+  - path: docs/changes/frontier-eval-and-compound-tools/CHANGELOG.md
     status: active
     category: changelog
     audience: agent
@@ -256,21 +266,11 @@ manifest:
     category: reference
     audience: agent
     last_updated: '2026-08-26'
-  - path: docs/README.md
-    status: active
-    category: reference
-    audience: agent
-    last_updated: '2026-08-26'
   - path: docs/STATUS.md
     status: active
     category: reference
     audience: agent
-    last_updated: '2026-08-26'
-  - path: docs/STATUS.md
-    status: active
-    category: reference
-    audience: agent
-    last_updated: '2026-08-26'
+    last_updated: '2026-09-08'
   - path: docs/development/API_REFERENCE.md
     status: active
     category: reference

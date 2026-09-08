@@ -1,7 +1,7 @@
 ---
 status: active
 category: standards
-last_updated: 2026-08-26
+last_updated: 2026-09-08
 owner: human
 ---
 
@@ -15,7 +15,7 @@ Target hardware: **Mac Air M4 (24 GB unified memory)**. These SLOs define the ex
 
 Measured periodically and checked before major releases. SLOs cover response latency, memory budget, storage, CPU/thermal, throughput, and availability.
 
-**Local-first envelope (2026-08-25/26):** Default `cloud_routing_mode=local_only`. Preload **main + embedding only** (vision/Stirling on-demand). Core health = Postgres + LM Studio (+ optional Stirling). Redis/Qdrant are not on the live path. Pentest/Kali stays off until `features.pentest_enabled`. Podman machine **4 GB** recommended; Postgres container `mem_limit: 768m` (`docker-compose.mvp.yml`).
+**Local-first envelope (2026-09-08):** Default `cloud_routing_mode=local_only`. Preload **main + embedding only** (vision on-demand). Core health = Postgres + llama-server (ports 1234, 1235). Redis/Qdrant are not on the live path. Pentest/Kali stays off until `features.pentest_enabled`. Podman machine **4 GB** recommended; Postgres container `mem_limit: 768m` (`docker-compose.mvp.yml`).
 
 **Usable multi-turn gate:** Run `scripts/manual/e2e_topic_drift_ws.py --profile usable|full` after latency/tool changes. Functional pass (idle + correct tools) is required. UI `usable_gate` is still `False` while any turn is SLO `unacceptable` (warm T1 simple often &gt;8s on 12B). See `docs/changes/usable-multiturn-chat/CHANGELOG.md`.
 
@@ -33,8 +33,8 @@ tests/test_frontend_cutover_serving.py
 ### Degradation Ladder (Memory Approaches Limit at 14/16 GB)
 
 1. Keep vision VLM unloaded (already on-demand)
-2. Stop StirlingPDF container (idle_shutdown default on)
-3. Reduce context window / trigger auto-summarize earlier
+2. Run checkpointer idle vacuum (`vacuum_checkpointer` cleans deep thread checkpoints and test runs)
+3. Reduce context window / trigger atomic auto-summarize earlier
 4. If below 1 GB free, unload main LLM via idle manager
 5. Optionally stop SearXNG manually — not automated in application code
 
@@ -66,14 +66,13 @@ Measured from: user sends message → assistant first token received (streaming)
 | Component | Budget | Notes |
 |-----------|--------|-------|
 | Python agent (langgraph + LLM pool) | 2 GB | Peak during complex reasoning + tool execution |
-| Local Main LLM (`gemma-4-12b-agentic-…@q4_k_m`, LM Studio) | ~7.5 GB | Unified engine: simple, complex-default, extraction |
+| Local Main LLM (`gemma-4-12b-agentic-…@q4_k_m`, llama.cpp) | ~7.5 GB | Unified engine: simple, complex-default, extraction |
 | MXBAI embedding (`text-embedding-mxbai-embed-large-v1`) | 670 MB | Preloaded with main |
 | Vision OCR (`baidu.unlimited-ocr`) | 1.5 GB | On-demand only (not in startup.preload) |
 | PostgreSQL + pgvector | 768 MB | Container `mem_limit` in mvp compose; needs Podman VM ≥4 GB |
-| StirlingPDF | ~250 MB | On-demand; idle_shutdown default true |
 | Frontend (Electron + React) | 256 MB | Desktop shell + rendered UI |
 | **Total sustained (lite)** | **~11 GB** | main + embed + Postgres + UI |
-| **Total peak** | **~13 GB** | + vision/Stirling/web during PDF/vision turns |
+| **Total peak** | **~12.5 GB** | + vision/web during vision turns |
 
 ### Storage
 
@@ -107,9 +106,8 @@ Measured from: user sends message → assistant first token received (streaming)
 
 | Metric | Target |
 |--------|--------|
-| Core services (Postgres, LM Studio) | Required for healthy session |
-| StirlingPDF | Optional / on-demand |
-| Redis / Qdrant | Not used (Postgres/pgvector only) |
+| Core services (Postgres, llama-server) | Required for healthy session |
+| Redis / Qdrant / external PDF containers | Not used (Postgres/pgvector & in-process PyMuPDF only) |
 | Graph execution error rate | < 0.5% of queries |
 | WS disconnect rate | < 1 per 100 queries |
 

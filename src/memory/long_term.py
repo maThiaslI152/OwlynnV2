@@ -636,11 +636,12 @@ def _run_async(coro):
             future = asyncio.run_coroutine_threadsafe(coro, main_loop)
             return future.result()
         else:
-            import concurrent.futures
-
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                future = pool.submit(asyncio.run, coro)
-                return future.result()
+            logger.error(
+                "[ltm] Cannot run synchronous _run_async blocking on the active main event loop. "
+                "Scheduling background task on main loop. Use the async method instead."
+            )
+            asyncio.create_task(coro)
+            return None
 
     if current_loop is not None and current_loop.is_running():
         import concurrent.futures

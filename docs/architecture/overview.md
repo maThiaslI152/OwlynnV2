@@ -1,7 +1,7 @@
 ---
 status: active
 category: architecture
-last_updated: 2026-08-26
+last_updated: 2026-09-08
 owner: ai-agent
 audience: agent
 ---
@@ -58,7 +58,7 @@ Browser (http://127.0.0.1:5173)
 | **Vision proxy** | `src/agent/core/complex_utils/vision_*.py` | Dedicated VLM (`baidu.unlimited-ocr`) → structured OCR → text for DeepSeek cloud path |
 | **Screen assist** | `src/tools/screen_assist/` | tmux, macOS AX, browser, Kali SSH tools |
 | **Memory** | `src/agent/nodes/memory.py` | Memory injection + write: STM, LTM (PostgreSQL pgvector 1024-dim), personal context |
-| **Summarizer** | `src/agent/nodes/summarize.py` | 3-tier context compaction: tool output pre-pruning + reference-only task snapshot header |
+| **Summarizer** | `src/agent/nodes/summarize.py` | Atomic turn compaction: whole-turn grouping, tool output folding into `## Code / Tool Results`, and defensive orphan tool sanitization |
 | **HITL** | `src/agent/hitl/` | Safety gates: scope_clarify, plan_review, security_proxy |
 | **LLM Pool** | `src/agent/llm.py` | Singleton pool: main local model + vision + cloud instances |
 | **Tool Registry** | `src/tools/registry.py` | Dynamic tool registry with `@registry.register`, `check_fn` gating, error bounding |
@@ -67,7 +67,7 @@ Browser (http://127.0.0.1:5173)
 | **API** | `src/api/server.py` | FastAPI with REST + WebSocket + OpenAI-compatible endpoints |
 | **Scheduler** | `src/api/scheduler_manager.py` | APScheduler for autonomous background jobs |
 | **Power monitor** | `src/api/power_monitor.py` | Async battery status watcher via pmset, handles Eco-Mode transitions |
-| **Idle manager** | `src/api/idle_manager.py` | Resource optimization watcher (LLM model unload, StirlingPDF shutdown) |
+| **Idle manager** | `src/api/idle_manager.py` | Resource optimization watcher (LLM model unload, checkpointer vacuum every 30m idle) |
 | **Thought Graph** | `src/memory/thought_graph.py` | Conversation identity for Normal/Study (ThoughtNode = LangGraph thread). Chat-only: no project folders / file watcher; uploads inlined into turns. Graph API adds cluster/dormancy metadata (`topic_cluster_id`, `fade_alpha`, `radial_tier`) without merging thread IDs; Mindmap Canvas fades/drifts dormant topics and groups by cluster. Pentest uses isolated engagement graph endpoints. |
 | **Frontend** | `frontend-v2/` | React 19 + Vite + Zustand + ForceGraph2D (Coggle Organic Mindmap + Maya Node Editor) + Electron |
 

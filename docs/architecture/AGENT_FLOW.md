@@ -2,7 +2,7 @@
 status: active
 category: architecture
 audience: agent
-last_updated: 2026-08-26
+last_updated: 2026-09-08
 owner: ai-agent
 ---
 
@@ -50,16 +50,24 @@ check_semantic_cache(prompt, project_id)  ← pre-graph bypass
 START → memory_inject_lite → router → memory_retrieve → auto_summarize?
                                                         (active_tokens from retrieve)
       → simple ──► coherence_check (often skipped) → memory_write → END
-      → scope_clarify → complex_llm
-            │              │
-            │    tool-first web: inject web_search (no bind_tools) ──► tool_action
-            │              │
-            │    plan_review / security_proxy (HITL)
-            │              ▼
-            │         tool_action ──► complex_llm (synthesis, no tools on tool-first)
-            │              │
-            └──────────────┘ → coherence_check → memory_write → store_semantic_cache()
+      → [fast_path bypass / _tool_first_web_phase] ──┐
+      → scope_clarify ───────────────────────────────┤
+                                                     ▼
+                                                complex_llm
+                                                     │
+            tool-first web: inject web_search ───────► tool_action
+                                                     │
+            plan_review / security_proxy (HITL) ─────►
+                                                     ▼
+                                                tool_action ──► complex_llm (synthesis)
+                                                     │
+                                                     ▼
+                                 coherence_check → memory_write → store_semantic_cache()
 ```
+
+- **Deterministic Fast-Path**: When `fast_path`, `_fast_path_direct`, or active `_tool_first_web_phase` is present, `_should_bypass_scope_clarify` short-circuits `scope_clarify` hops and transitions directly to `complex_llm`.
+- **Per-Turn Checkpoint Retention**: At the end of every turn (`OwlynnAgentGraph.run()` finally block), `prune_thread_checkpoints(thread_id, keep_last=10)` deletes older checkpoints and writes to prevent unbounded DB growth.
+- **Turn Compaction**: If context length exceeds thresholds, `auto_summarize` partitions messages by whole turns `[User -> AI(tools) -> Tool(results) -> AI(final)]`, folding older tool executions into `## Code / Tool Results` and defensively sanitizing orphaned tools.
 
 ### Latency envelope (local_only, warm 12B)
 

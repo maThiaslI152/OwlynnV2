@@ -2,7 +2,7 @@
 status: active
 category: reference
 audience: agent
-last_updated: 2026-08-25
+last_updated: 2026-09-08
 owner: ai-agent
 ---
 
@@ -99,7 +99,7 @@ Do **not** add new `.py` test or patch scripts at repo root.
 | `src/api/scheduler_manager.py` | APScheduler background jobs |
 | `src/api/ws/handler.py` | WebSocket streaming, event serialization |
 | `src/api/power_monitor.py` | Async power state monitor (pmset status checks) |
-| `src/api/idle_manager.py` | Idle resource watcher (LM Studio unload (bypassed for Ollama) + StirlingPDF shutdown) |
+| `src/api/idle_manager.py` | Idle resource watcher (LLM model unload + checkpointer vacuum) |
 | `docs/development/CHAT_PROTOCOL.md` | WS event contract |
 | `docs/development/API_REFERENCE.md` | REST reference |
 | `tests/test_websocket_event_contract.py` | WS contract tests |
@@ -165,30 +165,35 @@ Do **not** add new `.py` test or patch scripts at repo root.
 
 | File | Role |
 |------|------|
-| `src/pdf/intake.py` | Unified PDF text extraction (Stirling → OCR → PyMuPDF) |
-| `src/integrations/stirling_pdf.py` | StirlingPDF HTTP client (supports on-demand lazy start/idle shutdown) |
+| `src/pdf/intake.py` | Unified PDF text extraction (native PyMuPDF + Docling fallback) |
 | `src/api/file_processor.py` | Workspace watcher — writes `.processed/*.txt` (bypassed on battery) |
 | `src/api/shared.py` | Chat attachment inline PDF extraction |
 | `src/tools/core_tools.py` | `read_workspace_file` PDF path |
-| `docker-compose.yml` | Services definition (Qdrant, Redis, Postgres, StirlingPDF) |
-| `tests/test_pdf_intake.py` | Mocked intake tests (no live container in CI) |
+| `docker-compose.yml` | Services definition (Postgres pgvector) |
+| `tests/test_pdf_intake.py` | Unit intake tests |
 
 ## Graph orchestration
 
 | File | Role |
 |------|------|
-| `src/agent/core/graph.py` | `build_graph()`, conditional edges, HITL routing |
-| `src/agent/core/checkpointer.py` | `AsyncPostgresSaver` LangGraph checkpointer initialization |
+| `src/agent/core/graph.py` | `build_graph()`, conditional edges, deterministic fast-path, HITL routing |
+| `src/agent/core/checkpointer.py` | `AsyncPostgresSaver` checkpointer, retention pruning, and idle vacuum |
+| `src/agent/nodes/summarize.py` | Atomic turn compaction and orphan tool sanitization |
 | `docs/architecture/AGENT_FLOW.md` | Node-by-node flow reference |
 | `tests/test_graph.py` | Graph wiring tests |
 | `tests/test_graph_summarize_wiring.py` | Summarize gate tests |
+| `tests/test_checkpointer_lifecycle.py` | Checkpoint pruning and cascade purge tests |
+| `tests/test_summarize_atomic_turns.py` | Atomic turn compaction & schema preservation tests |
+| `tests/test_extraction_worker_optimizations.py` | Single-pass debounced memory extraction tests |
+| `tests/test_memory_contradiction_resolution.py` | Memory supersession & dialect retrieval tests |
 
 ```
 START → memory_inject_lite → router → memory_retrieve → auto_summarize? → simple → memory_write → END
-                                                                              → scope_clarify → complex_llm ◄─┐
-                                                                                    → plan_review            │
-                                                                                    → security_proxy         │
-                                                                                    → tool_action ───────────┘
+                                                                              → [fast-path] ───────────┐
+                                                                              → scope_clarify ─────────┼─► complex_llm ◄─┐
+                                                                                    → plan_review      │                 │
+                                                                                    → security_proxy   │                 │
+                                                                                    → tool_action ─────┴─────────────────┘
                                                                                     → memory_write → END
 ```
 

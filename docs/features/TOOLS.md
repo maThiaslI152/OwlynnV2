@@ -1,7 +1,7 @@
 ---
 status: active
 category: reference
-last_updated: 2026-08-26
+last_updated: 2026-09-08
 owner: ai-agent
 audience: agent
 ---
@@ -57,7 +57,7 @@ src/api/routes/files.py            # Tool discovery (GET /api/tools)
 
 | Tool | Description |
 |------|-------------|
-| `read_workspace_file` | Read file content. PDF via StirlingPDF → OCR → PyMuPDF (`src/pdf/intake.py`); DOCX via Docling. Cache-first under `<project>/.processed/`. Strips `[Attached: …]` / `Attached:` wrappers from LLM filenames. Fuzzy filename matching |
+| `read_workspace_file` | Read file content. PDF via native in-process PyMuPDF (fitz); DOCX via in-project Docling models (`.models/docling/`). Cache-first under `<project>/.processed/`. Strips `[Attached: …]` / `Attached:` wrappers from LLM filenames. Fuzzy filename matching |
 | `write_workspace_file` | Create or overwrite a file |
 | `edit_workspace_file` | Search-and-replace in a file. Exact pattern match required |
 | `list_workspace_files` | List directory contents with file sizes |
@@ -146,7 +146,7 @@ Pentest tools are curated — no study tools, no global memory tools. All tools 
 | Tool | Description |
 |------|-------------|
 | `engagement_create` | Create a new pentest engagement (name, client, description) |
-| `engagement_set_phase` | Set phase: scope/recon/exploit/report/completed. Auto-starts StirlingPDF on report phase |
+| `engagement_set_phase` | Set phase: scope/recon/exploit/report/completed |
 | `engagement_data_set` / `engagement_data_get` | Save/retrieve engagement data (temp passwords, hints) |
 | `engagement_notes` | Read or write engagement notes |
 | `engagement_report` | Generate MD or PDF report |

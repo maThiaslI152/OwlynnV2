@@ -89,7 +89,10 @@ async def prune_thread_checkpoints(thread_id: str, keep_last: int = 10) -> int:
                 )
                 rows = await cur.fetchall()
                 row_list = cast(list[Any], rows)
-                keep_ids = [r["checkpoint_id"] if isinstance(r, dict) else r[0] for r in row_list]
+                keep_ids = [
+                    r["checkpoint_id"] if isinstance(r, dict) else r[0]
+                    for r in row_list
+                ]
                 if not keep_ids:
                     return 0
 
@@ -197,7 +200,9 @@ async def vacuum_checkpointer(
             )
             rows = await cur.fetchall()
             row_list = cast(list[Any], rows)
-            deep_threads = [r["thread_id"] if isinstance(r, dict) else r[0] for r in row_list]
+            deep_threads = [
+                r["thread_id"] if isinstance(r, dict) else r[0] for r in row_list
+            ]
 
         # Prune each deep thread
         for tid in deep_threads:

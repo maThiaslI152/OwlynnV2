@@ -59,9 +59,13 @@ tool_call_id_st = st.text(
 
 # Protected message strategies
 tool_message_st = st.builds(
-    ToolMessage,
+    lambda content, tc_id: ToolMessage(
+        content=content,
+        tool_call_id=tc_id,
+        additional_kwargs={"pinned": True},
+    ),
     content=content_st,
-    tool_call_id=tool_call_id_st,
+    tc_id=tool_call_id_st,
 )
 
 pinned_message_st = st.builds(
@@ -118,8 +122,19 @@ def _build_message_list(
     so they fall in the 'older' portion that gets summarized.
     """
     regular = _make_turns(num_turns)
+    # Tool messages must immediately follow their calling AIMessage
+    tool_msgs = [m for m in protected_msgs if isinstance(m, ToolMessage)]
+    other_msgs = [m for m in protected_msgs if not isinstance(m, ToolMessage)]
+    if tool_msgs:
+        regular[1] = AIMessage(
+            content=regular[1].content,
+            tool_calls=[
+                {"id": m.tool_call_id, "name": "tool", "args": {}} for m in tool_msgs
+            ],
+        )
+    ordered_protected = tool_msgs + other_msgs
     # Insert protected messages after the first turn pair (index 2)
-    for i, pmsg in enumerate(protected_msgs):
+    for i, pmsg in enumerate(ordered_protected):
         regular.insert(2 + i, pmsg)
     return regular
 

@@ -1,7 +1,7 @@
 ---
 status: active
 category: debugging
-last_updated: 2026-05-31
+last_updated: 2026-09-08
 owner: human
 ---
 
@@ -10,49 +10,34 @@ owner: human
 > **Purpose:** Debugging guide for memory system issues.
 
 
-**Quick Reference:** Dual memory architecture: short-term (JSON file-based, 200-entry cap, managed by `src/memory/memory_manager.py`) + long-term (Mem0 + Qdrant vector search, managed by `src/memory/long_term.py`). Redis for LangGraph checkpointing. Key files: `src/memory/memory_manager.py`, `src/memory/long_term.py`, `src/memory/personal_assistant.py`, `src/memory/user_profile.py`, `src/memory/persona.py`, `src/agent/nodes/memory.py` (inject/write nodes).
+**Quick Reference:** Unified PostgreSQL 16 + pgvector architecture: STM (`memories` table), LTM (`memory_vectors` table, 1024-dim `mxbai-embed-large-v1` embedding on port 1235), Thought Graph (`thought_nodes`, `thought_edges`), Semantic Cache (`semantic_cache`), and LangGraph checkpointer (`AsyncPostgresSaver`). Key files: `src/memory/long_term.py`, `src/memory/extraction/worker.py`, `src/memory/thought_graph.py`, `src/memory/personal_assistant.py`, `src/agent/nodes/memory.py` (inject/write nodes).
 
 ## Common Failure Modes
 
 | Symptom | Likely Cause | Diagnostic | Fix |
 |---------|-------------|-----------|-----|
-| Memory panel "Loading..." indefinitely (BUG-3) | REST fetch hangs or errors silently | Browser Network tab → check `GET /api/topics` and `GET /api/interests` | Fix backend endpoints or add frontend timeout/error state |
-| `GET /api/topics` returns 500 or empty | JSON file corrupted or missing | Check topic storage files | Repair or recreate JSON file |
-| `GET /api/mem0/search` returns 500 | Qdrant not running or Mem0 config wrong | `curl http://localhost:6333/collections` | `docker-compose up -d qdrant`, check Mem0 config |
-| Qdrant connection refused | Qdrant container not running | `docker ps \| grep qdrant` | `docker-compose up -d qdrant` |
-| Embedding dimension mismatch (e.g., expected 768, got 384) | Wrong embedding model loaded | Check nomic model in LM Studio | Load `text-embedding-nomic-embed-text-v1.5-embedding` (768-dim) in LM Studio |
-| Mem0 search returns no results | Collection empty or embedding model mismatch | Check Qdrant collection stats | Add memory entries, verify embedding dimensions |
-| Redis unavailable (checkpoint fallback) | Redis container not running | `docker ps \| grep redis` | `docker-compose up -d redis` |
+| Memory panel "Loading..." indefinitely | REST fetch hangs or errors | Browser Network tab → check `GET /api/topics` and `GET /api/memory/` | Fix backend endpoints or verify DB connection |
+| `GET /api/memory/` returns 500 | PostgreSQL not running or DATABASE_URL unset | `podman ps \| grep owlynn_postgres` | `podman-compose -f docker-compose.mvp.yml up -d` |
+| Embedding dimension mismatch (e.g. expected 1024, got 768 or 384) | Wrong embedding model loaded on :1235 | Check model on :1235 | Ensure `mxbai-embed-large-v1` (1024-dim) is running on port 1235 |
+| Checkpoint fallback warning in logs | Postgres checkpointer connection failed | Check `AsyncPostgresSaver` logs at startup | Verify Postgres port 5432 and credentials in `.env` |
+| Contradictory facts retrieved in prompt | Superseded memory not marked inactive | Check `memory_vectors` table for `is_active` | Supersession runs automatically on dialect-aware search |
 | Profile/persona not loading | JSON file missing or parse error | Check `src/memory/user_profile.py` file paths | Create default profile if missing |
 | Short-term memory JSON corruption | Concurrent writes or process crash during write | Check JSON validity: `python3 -m json.tool <file>` | Repair JSON or delete and recreate |
-| Memory context cache stale | TTL expired or manual invalidation not triggered | Check `memory_write_node` for invalidation flag | Force cache refresh by sending `memory_updated` event |
+| Memory context cache stale | TTL expired or manual invalidation not triggered | Check `memory_write_node` for invalidation flag | Cache invalidates per turn automatically |
 
 ## Diagnostic Commands
 
-### Container Health
+### Database & Container Health
 
 ```bash
 # Check all containers
-docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
-
-# If running Podman instead of Docker
 podman ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
 
-# Qdrant health
-curl -s http://localhost:6333/collections | python3 -c "
-import sys,json
-cols = json.load(sys.stdin).get('result',{}).get('collections',[])
-print(f'Collections: {len(cols)}')
-for c in cols:
-    print(f'  - {c.get(\"name\",\"?\")}')
-"
+# PostgreSQL + pgvector health
+podman exec -it owlynn_postgres psql -U owlynn -d owlynn -c "SELECT extname, extversion FROM pg_extension WHERE extname='vector';"
 
-# Redis health
-redis-cli -u redis://localhost:6379 PING 2>/dev/null || echo "Redis not reachable"
-redis-cli -u redis://localhost:6379 INFO memory | grep used_memory_human
-
-# SearXNG health (optional — only if SEARXNG_URL configured)
-# curl -s -o /dev/null -w "%{http_code}" http://localhost:8888/search
+# Count active memory vectors
+podman exec -it owlynn_postgres psql -U owlynn -d owlynn -c "SELECT count(*), is_active FROM memory_vectors GROUP BY is_active;"
 ```
 
 ### Container Logs
@@ -201,66 +186,60 @@ INFO:langgraph.checkpoint.memory:Using in-memory checkpointer (data lost on rest
 
 ## Step-by-Step Procedures
 
-### Procedure 1: Containers Not Running
+### Procedure 1: Database Container Not Running
 
 1. Check container status:
    ```bash
-   docker ps -a --format "table {{.Names}}\t{{.Status}}"
-   # or
-   podman ps -a --format "table {{.Names}}\t{{.Status}}"
+   podman ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
    ```
 
-2. Start containers:
+2. Start PostgreSQL container:
    ```bash
-   docker-compose up -d
-   # or
-   podman-compose up -d
+   podman compose -f docker-compose.mvp.yml up -d
+   # or docker compose -f docker-compose.mvp.yml up -d
    ```
 
-3. Verify each service:
+3. Verify PostgreSQL and pgvector:
    ```bash
-   # Qdrant
-   curl -s http://localhost:6333/collections | head -c 50
-   # Expected: {"result":{"collections":[...
-
-   # Redis
-   redis-cli -u redis://localhost:6379 PING
-   # Expected: PONG
-
-   # SearXNG (optional, if SEARXNG_URL configured)
-   # curl -s -o /dev/null -w "%{http_code}" http://localhost:8888/search
+   podman exec -it owlynn_postgres psql -U owlynn -d owlynn -c "SELECT extname, extversion FROM pg_extension WHERE extname='vector';"
+   # Expected: vector | 0.8.0 (or newer)
    ```
 
 4. If containers fail to start:
-   - Check logs: `podman logs owlynn_qdrant`, `podman logs owlynn_redis`
-   - Port conflicts: check `lsof -i :6333`, `lsof -i :6379`, `lsof -i :8090`
-   - Memory: Qdrant ~512 MB, Redis ~128 MB (512m cap), StirlingPDF up to 1 GB
+   - Check logs: `podman logs owlynn_postgres`
+   - Port conflicts: check `lsof -i :5432`
+   - Check host memory: ensure Podman VM has at least 4 GB RAM allocated
 
-### Procedure 2: Embedding Failures
+### Procedure 2: Embedding Server Failures
 
-1. Verify embedding model is loaded in LM Studio:
+1. Verify embedding model is running on port 1235:
    ```bash
-   curl -s http://127.0.0.1:1234/v1/models | python3 -c "
+   curl -s http://127.0.0.1:1235/v1/models | python3 -c "
    import sys,json
    models = [m['id'] for m in json.load(sys.stdin).get('data',[])]
-   emb = [m for m in models if 'embed' in m.lower() or 'nomic' in m.lower()]
-   print('Embedding models:', emb if emb else 'NONE FOUND')
+   print('Embedding models:', models if models else 'NONE FOUND')
    "
    ```
 
-2. If not loaded: download and load `text-embedding-nomic-embed-text-v1.5-embedding` in LM Studio.
+2. If not running, start embedding `llama-server`:
+   ```bash
+   ./llama.cpp/build/bin/llama-server \
+     -m "/Users/winter/Documents/LM Studio/mixedbread-ai/mxbai-embed-large-v1/mxbai-embed-large-v1-f16.gguf" \
+     --embedding --host 127.0.0.1 --port 1235 -ngl 0 -c 512 \
+     --alias text-embedding-mxbai-embed-large-v1
+   ```
 
 3. Test embedding generation:
    ```bash
-   curl -s -w "\nHTTP %{http_code}" http://127.0.0.1:1234/v1/embeddings \
+   curl -s -w "\nHTTP %{http_code}" http://127.0.0.1:1235/v1/embeddings \
      -H "Content-Type: application/json" \
-     -d '{"model":"text-embedding-nomic-embed-text-v1.5-embedding","input":"test"}' | tail -3
+     -d '{"model":"text-embedding-mxbai-embed-large-v1","input":"test"}' | tail -3
    ```
-   Expected: HTTP 200 with embedding array of 768 dimensions.
+   Expected: HTTP 200 with embedding array of 1024 dimensions.
 
-4. If dimension mismatch (384 vs 768):
-   - Wrong model loaded. `text-embedding-nomic-embed-text-v1.5-embedding` produces 768-dim embeddings.
-   - Check Qdrant collection vector size config — must match embedding dimension.
+4. If dimension mismatch (e.g. 768 or 384 vs 1024):
+   - Wrong model loaded. `mxbai-embed-large-v1` produces 1024-dim embeddings.
+   - Check `memory_vectors` table vector dimension in Postgres schema — must match embedding dimension (1024).
 
 ### Procedure 3: Short-Term Memory JSON Corruption
 
@@ -283,15 +262,18 @@ INFO:langgraph.checkpoint.memory:Using in-memory checkpointer (data lost on rest
 
 ## Known Fixes
 
-- **Mem0 `user_id` parameter bug**: Resolved — all calls to `mem0_memory.search()` now pass `filters={"user_id": user_id}` (the old `user_id=user_id` keyword argument form was incompatible with Mem0's API). See [STATUS.md](../STATUS.md).
-- **Topics/interests not used in simple path**: Resolved — knowledge context now injected into `simple_node()` prompt. See [STATUS.md](../STATUS.md).
+- **PostgreSQL pgvector Migration**: Unified LTM, semantic cache, and checkpointer on local PostgreSQL 16 + pgvector; removed external Redis and Qdrant containers.
+- **Checkpointer Retention & Idle Vacuum**: Thread checkpoint pruning retains newest 10 checkpoints (`keep_last=10`, -74% bloat reduction) with 30m idle vacuuming.
+- **Debounced Single-Pass Extraction**: Extraction jobs consolidated into 1 pass with an 8s idle debounce, reducing background LLM overhead by 50%.
+- **Memory Contradiction Supersession**: Contradictory declarative facts are automatically detected and marked inactive (`is_active = FALSE`) during extraction and retrieval.
 - **Memory context caching**: 5-minute TTL per thread, invalidated on `memory_write`. See [AGENT_FLOW.md](../architecture/AGENT_FLOW.md).
 - See also: [architecture/overview.md](../architecture/overview.md) and [MEMORY.md](MEMORY.md) for memory architecture.
 
 ## Related
 
 - [`docs/debugging/README.md`](README.md) — debugging index
+- [`docs/architecture/POSTGRES_MEMORY_LIFECYCLE.md`](../architecture/POSTGRES_MEMORY_LIFECYCLE.md) — Postgres lifecycle
 
 ## Last updated
 
-2026-05-31 — `docs-standards-timeline` added frontmatter
+2026-09-08 — Updated for PostgreSQL 16 + pgvector and port 1235 llama-server embeddings

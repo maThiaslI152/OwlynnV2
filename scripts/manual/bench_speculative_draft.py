@@ -242,7 +242,9 @@ def chat_once(
         prompt_tokens = int(usage.get("prompt_tokens") or 0)
         details = usage.get("completion_tokens_details") or {}
         reasoning_tokens = int(details.get("reasoning_tokens") or 0)
-        tok_s = (completion_tokens / elapsed) if elapsed > 0 and completion_tokens else 0.0
+        tok_s = (
+            (completion_tokens / elapsed) if elapsed > 0 and completion_tokens else 0.0
+        )
         return {
             "ok": True,
             "elapsed_s": round(elapsed, 3),
@@ -294,13 +296,18 @@ def run_config(
         messages=[{"role": "user", "content": "Say OK."}],
         max_tokens=8,
     )
-    print(f"  [warmup] {json.dumps({k: warm.get(k) for k in ('ok', 'elapsed_s', 'tok_s', 'error', 'content_preview')})}")
+    print(
+        f"  [warmup] {json.dumps({k: warm.get(k) for k in ('ok', 'elapsed_s', 'tok_s', 'error', 'content_preview')})}"
+    )
 
     runs: list[dict[str, Any]] = []
     for round_i in range(1, rounds + 1):
         for prompt in PROMPTS:
             mt = max_tokens_override or int(prompt["max_tokens"])
-            print(f"  [r{round_i}/{rounds}] {prompt['id']} max_tokens={mt} ...", flush=True)
+            print(
+                f"  [r{round_i}/{rounds}] {prompt['id']} max_tokens={mt} ...",
+                flush=True,
+            )
             result = chat_once(
                 client,
                 messages=prompt["messages"],  # type: ignore[arg-type]
@@ -339,7 +346,9 @@ def run_config(
             if tok_s_vals
             else None
         ),
-        "avg_elapsed_s": round(statistics.mean(elapsed_vals), 3) if elapsed_vals else None,
+        "avg_elapsed_s": round(statistics.mean(elapsed_vals), 3)
+        if elapsed_vals
+        else None,
         "total_completion_tokens": sum(completion_vals),
         "failures": fail_runs,
         "runs": runs,
@@ -457,7 +466,11 @@ def main() -> int:
         mtp = (r.get("load_config") or {}).get("speculative_draft_mtp")
         print(f"  load: simple={simple} mtp={mtp} draft={draft!r}")
 
-    if len(results) == 2 and results[0].get("avg_tok_s") and results[1].get("avg_tok_s"):
+    if (
+        len(results) == 2
+        and results[0].get("avg_tok_s")
+        and results[1].get("avg_tok_s")
+    ):
         by_label = {r["label"]: r for r in results}
         spec = by_label.get("speculative_q4_plus_mtp_q8")
         base = by_label.get("non_speculative_q4")

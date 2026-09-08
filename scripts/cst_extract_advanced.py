@@ -123,14 +123,22 @@ for target_file in extractor.routes.keys():
         # Write all imports
         f.write("from fastapi import APIRouter\n")
         f.write("router = APIRouter()\n")
-        f.writelines(cst.Module([]).code_for_node(imp) + "\n" for imp in extractor.imports)
+        f.writelines(
+            cst.Module([]).code_for_node(imp) + "\n" for imp in extractor.imports
+        )
         f.write("\n")
 
         # Write helpers
-        f.writelines(cst.Module([]).code_for_node(helper) + "\n\n" for helper in extractor.helpers[target_file])
+        f.writelines(
+            cst.Module([]).code_for_node(helper) + "\n\n"
+            for helper in extractor.helpers[target_file]
+        )
 
         # Write routes
-        f.writelines(cst.Module([]).code_for_node(route) + "\n\n" for route in extractor.routes[target_file])
+        f.writelines(
+            cst.Module([]).code_for_node(route) + "\n\n"
+            for route in extractor.routes[target_file]
+        )
 
 print(f"Extracted routes to {len(extractor.routes)} files.")
 

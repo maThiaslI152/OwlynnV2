@@ -1,7 +1,7 @@
 ---
 status: active
 category: guide
-last_updated: 2026-08-27
+last_updated: 2026-09-08
 audience: agent
 owner: ai-agent
 ---
@@ -126,14 +126,12 @@ python3 -c "from src.config.config_loader import validate_config; print(validate
 | `CLOUD_LLM_MODEL_NAME` | `deepseek-v4-flash` or `deepseek-v4-pro` (only with API key) |
 | `OPTIMIZE_FOR_M4` | Set to `true` on Mac M4 Air for shorter timeouts / memory limits (optional; CI works without it) |
 | `SEARXNG_URL` | Self-hosted search (optional — set only if you run `podman compose --profile searxng up -d searxng`) |
-| `STIRLING_PDF_URL` | StirlingPDF service for PDF text extraction (default `http://localhost:8090`) |
-| `STIRLING_PDF_API_KEY` | API key matching `SECURITY_CUSTOMGLOBALAPIKEY` in compose (default `owlynn-local-dev`) |
 | `DATABASE_URL` | Postgres DSN (default matches `docker-compose.mvp.yml`) |
 | `DOCLING_ARTIFACTS_PATH` | `.models/docling/` — auto-set, no change needed |
 
-## Step 2: Containers (PostgreSQL + optional StirlingPDF)
+## Step 2: Containers (PostgreSQL pgvector)
 
-The launcher script (`start.sh`) uses **`docker-compose.mvp.yml`**: **Postgres (pgvector)** is the core service. StirlingPDF and SearXNG are **not** started at boot by default. Redis and Qdrant are not required.
+The launcher script (`start.sh`) uses **`docker-compose.mvp.yml`**: **Postgres (pgvector)** is the core service. Document text extraction is fully native and in-process via PyMuPDF (fitz) and in-project Docling models (`.models/docling/`) — no external PDF container is required. Redis and Qdrant are not required.
 
 **Podman machine (recommended):** Give the VM **4 GB RAM** (not 2 GB). Under-provisioned machines caused Postgres OOM / health flapping during multi-turn E2E. Postgres itself is capped at `mem_limit: 768m` in `docker-compose.mvp.yml`.
 
@@ -143,23 +141,16 @@ podman machine stop
 podman machine set --memory 4096
 podman machine start
 
-# Start core containers (choose one; start.sh does this via mvp compose)
+# Start core container (choose one; start.sh does this via mvp compose)
 podman compose -f docker-compose.mvp.yml up -d postgres     # preferred (Podman users)
 docker compose -f docker-compose.mvp.yml up -d postgres     # Docker users
 
-# Verify they're running
+# Verify it's running
 podman ps --format '{{.Names}}' | grep owlynn
 # Expected: owlynn_postgres
 ```
 
-PostgreSQL runs strictly on `127.0.0.1:5432`. Chat and project history are persisted here via SQLAlchemy. Alembic migrations run automatically on backend startup.
-
-**StirlingPDF (On-Demand):** StirlingPDF container is launched on-demand (lazily) by the Python backend on the first PDF ingestion, saving ~2 GB of memory during idle sessions.
-- Capped JVM heap to 512 MB.
-- **Opt-in Idle Shutdown:** Set `services.stirling_pdf.idle_shutdown: true` in `defaults.yaml` to automatically stop the StirlingPDF container after 10 minutes of inactivity (saves ~200-300 MB of container RAM).
-- Swagger UI (when running): `http://127.0.0.1:8090/swagger-ui/index.html`. If Stirling is down, Owlynn falls back to PyMuPDF automatically.
-
-Manual smoke (ensure container starts on-demand): `python scripts/manual/stirling_pdf_smoke.py`
+PostgreSQL runs strictly on `127.0.0.1:5432`. Chat, project history, LTM vector embeddings, and checkpoints are persisted here. Alembic migrations run automatically on backend startup.
 
 **SearXNG (opt-in):** Primary web search is the Brave browser extension (tier 0.2). To enable SearXNG as a fallback tier:
 
@@ -171,20 +162,19 @@ SEARXNG_URL=http://localhost:8888
 
 If you don't have either installed, `start.sh` will fail with a clear error. Install Podman (`brew install podman`) or Docker Desktop, then retry.
 
-## Step 3: LM Studio (Local LLM)
+## Step 3: Local LLM Engine (llama.cpp / LM Studio)
 
-See [`docs/guides/lm_studio.md`](lm_studio.md) for full model setup instructions. Quick checklist:
+Owlynn uses a unified local model architecture powered by `llama.cpp` b9553 (automated in `start.sh`) or LM Studio on Apple Silicon:
 
-1. Open LM Studio
-2. Download and load models:
-   - Local Unified Model: `gemma-4-e2b-heretic-uncensored-mlx` (small slot, used for routing, vision proxy, and memory extraction)
-   - **Complex reasoning**: no local model needed — DeepSeek V4 cloud handles all complex tasks
-   - **RAG only:** `text-embedding-nomic-embed-text-v1.5-embedding` (for long-term memory)
-3. Start the local server (button in the top bar) — listens on port `1234`
-4. Verify: `curl -s http://127.0.0.1:1234/v1/models | python3 -m json.tool`
-5. Match the model names in `.env` / `defaults.yaml` to exactly what LM Studio reports
+1. **Unified Local Engine (`:1234`):** `gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m` (handles routing, simple chat, memory extraction, and pentest mode).
+2. **Local Embedding Engine (`:1235`):** `text-embedding-mxbai-embed-large-v1` (1024-dim pgvector embeddings).
+3. **Complex Cloud Reasoning (optional):** DeepSeek V4 (`deepseek-v4-flash`) handles complex cloud escalation when enabled.
 
-The launcher will pause and prompt you if LM Studio isn't reachable — you can start it then and press Enter.
+Verify serving:
+```bash
+curl -s http://127.0.0.1:1234/health
+curl -s http://127.0.0.1:1235/health
+```
 
 ## Step 4: Python Backend
 
@@ -197,7 +187,7 @@ uv sync
 uv run python -c "import src.api.server; print('OK')"
 ```
 
-Key packages installed: `langgraph`, `fastapi`, `uvicorn`, `mem0ai`, `playwright`, `watchdog`, `langchain-openai`.
+Key packages installed: `langgraph`, `fastapi`, `uvicorn`, `playwright`, `watchdog`, `langchain-openai`, `pymupdf`.
 
 ## Step 5: Frontend
 

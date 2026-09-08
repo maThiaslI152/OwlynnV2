@@ -496,9 +496,7 @@ async def main(argv: list[str] | None = None) -> int:
     try:
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=not args.headed)
-            context = await browser.new_context(
-                viewport={"width": 1440, "height": 900}
-            )
+            context = await browser.new_context(viewport={"width": 1440, "height": 900})
             page = await context.new_page()
             ws_log = fe.WsEventLog()
             ws_log.attach(page)

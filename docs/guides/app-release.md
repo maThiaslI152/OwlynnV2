@@ -1,7 +1,7 @@
 ---
 status: active
 category: guide
-last_updated: 2026-08-24
+last_updated: 2026-09-08
 owner: ai-agent
 audience: human
 ---
@@ -15,7 +15,7 @@ audience: human
 | Dependency | Required? | Role |
 |------------|-----------|------|
 | **macOS 14+ (Apple Silicon)** | Yes | Electron 42, bundled arm64 Python |
-| **Podman Desktop or Docker Desktop** | Yes | Auto-starts Postgres (pgvector) + StirlingPDF on launch |
+| **Podman Desktop or Docker Desktop** | Yes | Auto-starts Postgres (pgvector) on launch |
 | **LM Studio** | Yes | Local LLM + embedding inference on `:1234` |
 | git clone / uv / system Python | **No** | Backend bundled inside `.app` |
 | Brave Browser | Recommended | Web search via bundled extension |
@@ -35,7 +35,7 @@ Owlynn.app double-clicked
   │
   ├─ Extract backend bundle → ~/.owlynn/runtime/ (first launch or version bump)
   ├─ Write ~/.owlynn/config.json
-  ├─ Start containers: postgres + stirling-pdf (docker-compose.mvp.yml)
+  ├─ Start container: postgres (docker-compose.mvp.yml)
   ├─ alembic upgrade head
   ├─ Wait for LM Studio :1234 (120s, then continue degraded)
   ├─ Spawn ~/.owlynn/runtime/.venv/bin/python -m uvicorn ...

@@ -1,3 +1,13 @@
+---
+status: active
+category: changelog
+audience: agent
+last_updated: 2026-08-27
+owner: ai-agent
+---
+
+# Changelog: Architecture Upgrades & Cross-Platform Modernization
+
 ## 2026-08-27 — Architecture Upgrades
 
 ### What

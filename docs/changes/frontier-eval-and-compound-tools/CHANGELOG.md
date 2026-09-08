@@ -1,3 +1,13 @@
+---
+status: active
+category: changelog
+audience: agent
+last_updated: 2026-09-08
+owner: ai-agent
+---
+
+# Changelog: Frontier Benchmark Fixes & Compound Tool Chaining
+
 ## 2026-09-08 — Frontier Benchmark Fixes & Compound Tool Chaining
 
 ### What
