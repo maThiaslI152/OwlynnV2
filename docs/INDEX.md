@@ -265,7 +265,7 @@ manifest:
     status: active
     category: reference
     audience: agent
-    last_updated: '2026-08-26'
+    last_updated: '2026-09-08'
   - path: docs/STATUS.md
     status: active
     category: reference

@@ -22,16 +22,19 @@ Owlynn is a **desktop AI coworker** that keeps your data local. It reasons throu
 
 | Capability | Summary |
 |------------|---------|
-| **Semantic Cache** | Repeated questions answered in **< 100ms** — full LangGraph pipeline bypassed via Redis vector similarity |
-| **Routing** | Deterministic + local-first → `simple` \| `complex-default` (12B) \| optional `complex-cloud` (DeepSeek) |
+| **Semantic Cache** | Repeated questions answered in **< 100ms** — full LangGraph pipeline bypassed via PostgreSQL pgvector cosine similarity |
+| **Unified Local Engine** | Single `gemma-4-12b-agentic` model with lossless MTP speculative decoding (~180 tok/s on M4 Air) powers routing, simple chat, extraction, and pentest |
+| **Pipeline & LangGraph Stability** | Per-turn checkpoint pruning (`keep_last=10`, -74% bloat), 30m idle vacuum, atomic turn compaction, debounced extraction (-50% overhead) |
+| **Frontier Benchmark** | **96.4%** local accuracy on unified Gemma 4 12B; 100% on compound workspace tool chaining, file watching, and conversational recall |
+| **Routing & Fast-Path** | Deterministic + local-first → `simple` \| `complex-default` (12B) \| optional `complex-cloud` (DeepSeek); deterministic fast-path bypass |
 | **Latency** | Simple/trivia: one 12B generate, no tool schemas, coherence skipped; web: tool-first search then short synthesis |
-| **Memory orchestration** | Split inject (`memory_inject_lite` → router → gated `memory_retrieve`), async extraction, PII scrub |
-| **Vision proxy** | On-demand Baidu OCR → text path; not preloaded by default |
-| **Screen assist** | macOS tmux capture, Accessibility API, browser tab, Kali SSH tmux (Python tools) |
+| **Memory Orchestration** | PostgreSQL 16 + pgvector durable hub, single-pass debounced extraction worker, dynamic contradiction supersession, thought graph |
+| **Native Document Intake** | 100% in-process PyMuPDF (`fitz`) and in-project Docling models (`.models/docling/`) — zero container overhead |
+| **Screen Assist** | macOS tmux capture, Accessibility API, browser tab, Kali SSH tmux (Python tools) |
 | **HITL** | Security proxy + plan review for sensitive tool calls; `require_approval` default; destructive command blocking |
 | **Search** | Browser extension (tier 0.2) → curl_cffi → DDGS → Playwright; SearXNG opt-in |
-| **Pentest mode** | Hidden by default (`features.pentest_enabled=false`); Kali via Lima when enabled — never cloud |
-| **Study mode** | 16 study tools, SM-2 flashcard review, quiz sessions, exam countdown |
+| **Pentest Mode** | Hidden by default (`features.pentest_enabled=false`); Kali via Lima when enabled — never cloud; CAD Hypershade graph |
+| **Study Mode** | 16 study tools, SM-2 flashcard review, quiz sessions, exam countdown |
 
 Full roadmap & status: [`docs/STATUS.md`](docs/STATUS.md)
 
@@ -39,7 +42,7 @@ Full roadmap & status: [`docs/STATUS.md`](docs/STATUS.md)
 
 ## Architecture
 
-### Full Request Lifecycle (with Semantic Cache)
+### Full Request Lifecycle (with Semantic Cache & Fast-Path)
 
 ```
 WebSocket intake
@@ -60,11 +63,13 @@ router ──► simple | complex-default | complex-cloud (opt-in); memory gate 
 memory_retrieve ──► gated vector memory + scenario markdown; sets active_tokens
       │
       ▼
-auto_summarize? ──► if active_tokens > 85% context window
+auto_summarize? ──► if active_tokens > 85% context window (atomic turn compaction)
       │
       ├── simple ──► coherence (skipped) ──────────────────────► memory_write ──► END
       │                                                                │
-      └── scope_clarify ──► complex_llm ◄──────────────────┐         └──► store_semantic_cache()
+      ├── [deterministic fast-path] ───────────────────────┐          └──► store_semantic_cache()
+      │                                                    ▼
+      └── scope_clarify ──► complex_llm ◄──────────────────┐
                 │              │                             │
                 │    tool-first web_search (no bind_tools)   │
                 │    or bind_tools planning                  │
@@ -83,14 +88,14 @@ auto_summarize? ──► if active_tokens > 85% context window
 |-------|------------|
 | Backend | FastAPI + LangGraph + Python 3.11+ (Native macOS) |
 | Frontend | React 19 + TypeScript (Vite 8) + Zustand 5, Electron desktop |
-| Local LLM | `gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m` (Unified engine: routing, extraction, simple chat, complex local, pentest) |
+| Local LLM | `gemma-4-12b-agentic-fable5-composer2.5-v2-3.5x-tau2@q4_k_m` (Unified engine via in-project llama.cpp with MTP speculative decoding ~180 tok/s or Ollama) |
 | Cloud LLM | `deepseek-v4-flash` / `deepseek-v4-pro` (Optional complex reasoning) |
-| Semantic Cache & LTM | PostgreSQL 16 + `pgvector` (`mxbai-embed-large-v1` 1024 dims) |
-| Checkpointing | PostgreSQL `AsyncPostgresSaver` |
-| File processing | Docling v2 (PDF/DOCX → markdown), StirlingPDF (Docker/Podman, OCR), PyMuPDF |
-| Memory | PostgreSQL pgvector + JSON STM; async background extraction worker |
+| Semantic Cache & LTM | PostgreSQL 16 + `pgvector` (`mxbai-embed-large-v1` 1024 dims on port 1235) |
+| Checkpointing | PostgreSQL `AsyncPostgresSaver` (per-turn pruning `keep_last=10` + 30m idle vacuum) |
+| File processing | Native PyMuPDF (`fitz`) + Docling v2 (in-project `.models/docling/`) |
+| Memory | PostgreSQL pgvector + JSON STM; single-pass debounced extraction worker; dynamic contradiction supersession |
 | Search | Multi-tier: browser extension → curl_cffi / DDGS → Playwright; SearXNG opt-in |
-| Testing | pytest + hypothesis (backend, 1,068+ tests), vitest (frontend, 156+ tests) |
+| Testing | pytest + hypothesis (backend, 1,072+ tests), vitest (frontend, 159 tests), 96.4% frontier benchmark |
 | CI | Local [`scripts/ci.sh`](scripts/ci.sh) (pre-push hook) |
 
 ---
@@ -171,7 +176,7 @@ Settings live in `src/config/defaults.yaml` (override chain: YAML → env → `u
 | Cloud | `deepseek-v4-flash` | DeepSeek V4 (`complex-cloud` opt-in) |
 | Embedding | `text-embedding-mxbai-embed-large-v1` (1024 dims) | Memory + RAG + semantic cache vectorizer |
 
-Local models run via LM Studio or Ollama.
+Local models run via in-project `llama.cpp` (with lossless MTP draft speculative decoding via `scripts/run_llama_server.sh`) or Ollama.
 
 ---
 
@@ -229,7 +234,7 @@ Full references: [`docs/features/TOOLS.md`](docs/features/TOOLS.md), [`docs/feat
 ./scripts/ci.sh --benchmarks # Latency benchmarks
 ```
 
-**Current suite (local CI):** 1,068 backend unit/property tests, 22 audit/contract tests, 156 frontend Vitest tests (100% passing).
+**Current suite (local CI):** 1,072+ backend unit/property tests, 22 audit/contract tests, 159 frontend Vitest tests (100% passing), 96.4% local frontier benchmark accuracy.
 
 ---
 

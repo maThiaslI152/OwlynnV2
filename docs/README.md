@@ -2,7 +2,7 @@
 status: active
 category: reference
 audience: agent
-last_updated: 2026-08-26
+last_updated: 2026-09-08
 owner: ai-agent
 ---
 
@@ -38,12 +38,12 @@ Current system status: [`STATUS.md`](STATUS.md). Historical archives in [`archiv
 ```
 docs/
 ├── README.md                 # This navigation map
-├── INDEX.md                  # Machine-readable manifest (v34, audience tags)
+├── INDEX.md                  # Machine-readable manifest (v39, audience tags)
 ├── STATUS.md                 # Current system health & capability status
 ├── development/              # Canonical agent file maps, extending agent, chat protocol, API reference
 ├── architecture/             # System design, agent flow, HITL, postgres memory lifecycle, cloud architecture
 ├── features/                 # Tools, memory, modes, pentest, study, semantic cache, web search
-├── guides/                   # How-to guides (dev-startup, quickstart, app-release, lm_studio, mcp-pentest)
+├── guides/                   # How-to guides (dev-startup, quickstart, app-release, lm_setup, mcp-pentest)
 ├── standards/                # coding-style, documentation, evaluation, performance SLOs
 ├── debugging/                # Symptom → subsystem diagnostic guides
 ├── archive/                  # Historical audits, superseded specs & legacy notes (audience: archive)
@@ -67,4 +67,4 @@ docs/
 
 ## Last updated
 
-2026-08-26 — Complete documentation refactoring, reindexing (v34), redundancy removal, and project reorganization.
+2026-09-08 — Complete documentation alignment, manifest v39 synchronization, StirlingPDF obsolescence cleanup, and pipeline stability docs.
