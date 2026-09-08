@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 # ── Shared state ──────────────────────────────────────────────────────────────
 _last_chat_activity: float = time.monotonic()
+_last_vacuum: float = 0.0
 _llm_unloaded: bool = False
 
 
@@ -143,3 +144,14 @@ async def idle_watcher_loop() -> None:
                 )
                 await _unload_llm()
                 _llm_unloaded = True
+
+        # ── Periodic Checkpointer Vacuum (storage maintenance) ───────────
+        global _last_vacuum
+        if (now - _last_vacuum) >= 1800 and (now - _last_chat_activity) >= 300:
+            _last_vacuum = now
+            try:
+                from src.agent.core.checkpointer import vacuum_checkpointer
+
+                await vacuum_checkpointer(max_checkpoints_per_thread=10)
+            except Exception as e:
+                logger.debug("[idle] Checkpointer vacuum notice: %s", e)

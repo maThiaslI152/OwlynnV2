@@ -536,13 +536,16 @@ Agent can now reason: "The database is on localhost at port 5432 with admin user
 ```python
 # Upload: process.py
 
+
 def calculate_sum(numbers):
     """Sum a list of numbers."""
     return sum(numbers)
 
+
 def calculate_avg(numbers):
     """Average of a list."""
     return sum(numbers) / len(numbers)
+
 
 class Calculator:
     def __init__(self, values):
@@ -603,13 +606,13 @@ Example:
 ```python
 def _process_custom_format(self, filepath, output_path):
     """Parse custom format."""
-    with open(filepath, 'r', encoding='utf-8') as f:
+    with open(filepath, "r", encoding="utf-8") as f:
         content = f.read()
-    
+
     # Process content...
     processed = do_something(content)
-    
-    with open(output_path, 'w', encoding='utf-8') as f:
+
+    with open(output_path, "w", encoding="utf-8") as f:
         f.write(processed)
 ```
 

@@ -264,6 +264,7 @@ def calculate(x, y):
     """Add two numbers."""
     return x + y
 
+
 class Math:
     def multiply(self, a, b):
         return a * b
@@ -341,12 +342,12 @@ To add a new format, edit `src/api/file_processor.py`:
    def _process_newformat(self, filepath, output_path):
        """Process new format file."""
        try:
-           with open(filepath, 'r', encoding='utf-8') as f:
+           with open(filepath, "r", encoding="utf-8") as f:
                content = f.read()
-           
+
            processed = do_something(content)
-           
-           with open(output_path, 'w', encoding='utf-8') as f:
+
+           with open(output_path, "w", encoding="utf-8") as f:
                f.write(processed)
        except Exception as e:
            logger.warning(f"Parsing error: {e}")

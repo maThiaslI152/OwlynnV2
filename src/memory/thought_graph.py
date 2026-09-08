@@ -170,9 +170,13 @@ def assign_topic_clusters(
                 title_b = clean_topic_title(node_b.get("title"))
                 tags_b = set(t.lower() for t in (node_b.get("tags") or []) if t)
                 # If titles match exactly or they share a significant tag, merge their clusters
-                if title_a == title_b and title_a != "Thought":
-                    uf.union(node_a["id"], node_b["id"])
-                elif tags_a and tags_b and tags_a.intersection(tags_b):
+                if (
+                    title_a == title_b
+                    and title_a != "Thought"
+                    or tags_a
+                    and tags_b
+                    and tags_a.intersection(tags_b)
+                ):
                     uf.union(node_a["id"], node_b["id"])
 
         groups: dict[str, list[dict[str, Any]]] = {}

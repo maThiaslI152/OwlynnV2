@@ -79,3 +79,40 @@ def validate_atom(item: dict[str, Any]) -> dict[str, Any] | None:
         "confidence": confidence,
         "source": str(item.get("source", "conversation")),
     }
+
+
+def parse_unified_extraction_response(
+    raw: str,
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """Parse unified extractor LLM output into (atoms, skill_learning_dict_or_None)."""
+    text = _strip_fences(raw)
+    if not text:
+        return [], None
+
+    payload: Any = None
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        # Fallback: extract JSON structure with regex if wrapped in prose
+        m = re.search(r"\{.*\}", text, re.DOTALL)
+        if m:
+            try:
+                payload = json.loads(m.group(0))
+            except json.JSONDecodeError:
+                return [], None
+        else:
+            return [], None
+
+    atoms: list[dict[str, Any]] = []
+    if isinstance(payload, dict) and "atoms" in payload:
+        atoms = parse_extraction_response(json.dumps(payload["atoms"]))
+    elif isinstance(payload, list):
+        atoms = parse_extraction_response(json.dumps(payload))
+
+    skill_learning: dict[str, Any] | None = None
+    if isinstance(payload, dict):
+        sk = payload.get("skill_learning")
+        if isinstance(sk, dict) and sk.get("has_learning"):
+            skill_learning = sk
+
+    return atoms, skill_learning

@@ -41,3 +41,15 @@ class TestRouteDecision:
     def test_none_route_defaults_to_complex(self):
         state = {"route": None}
         assert route_decision(state) == "scope_clarify"
+
+    def test_fast_path_flag_bypasses_to_complex_llm(self):
+        state = {"route": "complex-cloud", "fast_path": True}
+        assert route_decision(state) == "complex_llm"
+
+    def test_tool_first_web_phase_bypasses_to_complex_llm(self):
+        state = {"route": "complex-cloud", "_tool_first_web_phase": "done"}
+        assert route_decision(state) == "complex_llm"
+
+    def test_fast_path_direct_flag_bypasses_to_complex_llm(self):
+        state = {"route": "complex-cloud", "_fast_path_direct": True}
+        assert route_decision(state) == "complex_llm"

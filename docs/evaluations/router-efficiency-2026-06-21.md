@@ -16,17 +16,15 @@ While the automation succeeded, the **router failed to utilize the local Gemma-4
 **Why did this happen?**
 In `src/agent/nodes/router.py`, there is a hardcoded bypass designed to maintain context coherence:
 ```python
-    # If the conversation already used tools or the large model, stay on complex.
-    if len(messages) > 2:
-        has_tool_history = any(
-            getattr(m, "type", None) == "tool"
-            or hasattr(m, "tool_calls")
-            and m.tool_calls
-            for m in messages[:-1]
-        )
-        if has_tool_history:
-            logger.info("[router] Complex path — conversation has tool history")
-            # Forces route to complex-cloud
+# If the conversation already used tools or the large model, stay on complex.
+if len(messages) > 2:
+    has_tool_history = any(
+        getattr(m, "type", None) == "tool" or hasattr(m, "tool_calls") and m.tool_calls
+        for m in messages[:-1]
+    )
+    if has_tool_history:
+        logger.info("[router] Complex path — conversation has tool history")
+        # Forces route to complex-cloud
 ```
 Because you ran this prompt in a chat thread that *already* had previous tool usage (from when it got stuck earlier), the router saw the history and instantly bypassed the LLM classification, forcing the entire interaction onto the expensive cloud model.
 

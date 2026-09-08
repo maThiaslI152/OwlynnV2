@@ -18,15 +18,15 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from src.agent.pii_scrubber import scrub_for_storage
 from src.config.audit_log import audit_debug, audit_info, audit_warn
 from src.config.config_loader import config
-from src.memory.extraction.prompts import build_extraction_messages
-from src.memory.extraction.schema import parse_extraction_response
 
 logger = logging.getLogger(__name__)
 
 _NOTIFY_CHANNEL = "extraction_channel"
 _MAX_RETRIES = 3
 _POLL_INTERVAL_S = 30  # fallback poll when LISTEN is idle
+_DEBOUNCE_DELAY_S = float(config.get("memory.extraction.debounce_seconds", 8.0))
 _worker_task: asyncio.Task | None = None
+_debounce_timer: asyncio.Task | None = None
 _fallback_tasks: set[asyncio.Task] = set()
 
 
@@ -46,7 +46,10 @@ async def start_extraction_worker() -> None:
 
 
 async def stop_extraction_worker() -> None:
-    global _worker_task
+    global _worker_task, _debounce_timer
+    if _debounce_timer and not _debounce_timer.done():
+        _debounce_timer.cancel()
+        _debounce_timer = None
     if _worker_task:
         _worker_task.cancel()
         try:
@@ -141,8 +144,29 @@ async def _consumer_loop() -> None:
 
 
 def _on_notify(connection: Any, pid: int, channel: str, payload: str) -> None:
-    """Called by asyncpg when a NOTIFY arrives — triggers an immediate drain."""
-    asyncio.create_task(_drain_pending_jobs())
+    """Called by asyncpg when a NOTIFY arrives — debounces extraction to let active turns complete."""
+    schedule_debounced_drain()
+
+
+def schedule_debounced_drain(delay_s: float | None = None) -> None:
+    """Schedule or reset the debounce timer before draining pending jobs."""
+    global _debounce_timer
+    if _debounce_timer and not _debounce_timer.done():
+        _debounce_timer.cancel()
+
+    delay = _DEBOUNCE_DELAY_S if delay_s is None else delay_s
+    _debounce_timer = asyncio.create_task(_debounced_drain_task(delay))
+
+
+async def _debounced_drain_task(delay_s: float) -> None:
+    try:
+        if delay_s > 0:
+            await asyncio.sleep(delay_s)
+        await _drain_pending_jobs()
+    except asyncio.CancelledError:
+        pass
+    except Exception as exc:
+        logger.warning("[memory.extract] debounced drain error: %s", exc)
 
 
 async def _drain_pending_jobs() -> None:
@@ -245,8 +269,11 @@ async def process_extraction_job(payload: dict[str, Any]) -> None:
 
     from src.agent.llm import get_extraction_llm
     from src.agent.local_llm_scheduler import invoke_medium_background
+    from src.memory.extraction.prompts import build_unified_extraction_messages
+    from src.memory.extraction.schema import parse_unified_extraction_response
+    from src.memory.skills_learner import _default_skill_learner
 
-    messages_spec = build_extraction_messages(scrubbed, scenario_id)
+    messages_spec = build_unified_extraction_messages(scrubbed, scenario_id)
     llm = await get_extraction_llm(foreground=False)
     bound = llm.bind(
         temperature=float(config.get("memory.extraction.temperature", 0.1)),
@@ -259,81 +286,62 @@ async def process_extraction_job(payload: dict[str, Any]) -> None:
             HumanMessage(content=messages_spec[1]["content"]),
         ],
     )
-    atoms = parse_extraction_response(str(response.content or ""))
+    raw_content = str(response.content or "")
+    atoms, skill_json = parse_unified_extraction_response(raw_content)
+
     if not atoms:
         audit_info("memory.extract", "no_atoms", redactions=redactions)
-        return
+    else:
+        from src.memory.long_term import LongTermMemory
 
-    from src.memory.long_term import LongTermMemory
+        ltm = LongTermMemory()
+        saved = 0
+        for atom in atoms:
+            content = atom["content"]
+            norm_content = " ".join(content.strip().lower().split())
 
-    ltm = LongTermMemory()
-    saved = 0
-    for atom in atoms:
-        content = atom["content"]
-        norm_content = " ".join(content.strip().lower().split())
+            # Fast vector + string dedup without blocking local LLM
+            existing_results = await ltm.search(
+                content[:200], filters={"user_id": mem0_uid}, limit=3
+            )
+            should_add = True
+            for r in existing_results.get("results", []):
+                if not isinstance(r, dict):
+                    continue
+                existing_mem = r.get("memory", "")
+                norm_existing = " ".join(existing_mem.strip().lower().split())
+                score = float((r.get("metadata") or {}).get("score", 0.0))
 
-        # Fast vector + string dedup without blocking local LLM
-        existing_results = await ltm.search(
-            content[:200], filters={"user_id": mem0_uid}, limit=3
+                # Exact match or high semantic similarity (>90%) means redundant
+                if norm_content == norm_existing or score >= 0.90:
+                    should_add = False
+                    break
+
+            if should_add:
+                metadata = {
+                    "tier": atom["tier"],
+                    "format": atom["format"],
+                    "tags": atom["tags"],
+                    "confidence": atom["confidence"],
+                    "source": atom["source"],
+                    "scenario_id": scenario_id or "",
+                    "project_id": project_id,
+                }
+                await ltm.add(content, user_id=mem0_uid, metadata=metadata)
+                saved += 1
+
+        audit_info(
+            "memory.extract",
+            "atoms_saved",
+            count=saved,
+            redactions=redactions,
+            scenario_id=scenario_id or "",
         )
-        should_add = True
-        for r in existing_results.get("results", []):
-            if not isinstance(r, dict):
-                continue
-            existing_mem = r.get("memory", "")
-            norm_existing = " ".join(existing_mem.strip().lower().split())
-            score = float((r.get("metadata") or {}).get("score", 0.0))
 
-            # Exact match or high semantic similarity (>90%) means redundant
-            if norm_content == norm_existing or score >= 0.90:
-                should_add = False
-                break
-
-        if should_add:
-            metadata = {
-                "tier": atom["tier"],
-                "format": atom["format"],
-                "tags": atom["tags"],
-                "confidence": atom["confidence"],
-                "source": atom["source"],
-                "scenario_id": scenario_id or "",
-                "project_id": project_id,
-            }
-            await ltm.add(content, user_id=mem0_uid, metadata=metadata)
-            saved += 1
-
-    audit_info(
-        "memory.extract",
-        "atoms_saved",
-        count=saved,
-        redactions=redactions,
-        scenario_id=scenario_id or "",
-    )
-
-    # Pass 2: Procedural Skill Learning (Hermes Pattern)
-    try:
-        import json
-        import re
-
-        from src.memory.extraction.prompts import build_skill_extraction_messages
-        from src.memory.skills_learner import _default_skill_learner
-
-        skill_spec = build_skill_extraction_messages(scrubbed, scenario_id)
-        skill_resp = await invoke_medium_background(
-            bound,
-            [
-                SystemMessage(content=skill_spec[0]["content"]),
-                HumanMessage(content=skill_spec[1]["content"]),
-            ],
-        )
-        skill_text = str(skill_resp.content or "").strip()
-        m = re.search(r"\{.*\}", skill_text, re.DOTALL)
-        if m:
-            skill_json = json.loads(m.group(0))
-            if skill_json.get("has_learning"):
-                res = _default_skill_learner.apply_learning(skill_json)
-                audit_info("memory.extract.skill_learning", result=res)
-    except Exception as exc:
-        logger.debug(
-            "[memory.extract] procedural skill extraction pass skipped: %s", exc
-        )
+    # Process procedural skill learning from unified pass
+    if skill_json and skill_json.get("has_learning"):
+        try:
+            res = _default_skill_learner.apply_learning(skill_json)
+            audit_info("memory.extract.skill_learning", result=res)
+        except Exception as exc:
+            logger.debug("[memory.extract] skill learning application error: %s", exc)

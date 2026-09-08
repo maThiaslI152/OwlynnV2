@@ -27,6 +27,7 @@ Determine where the data comes from and load it:
 Use `read_workspace_file` to load the file contents, then parse it in notebook_run:
 ```python
 import pandas as pd
+
 df = pd.read_csv("filename.csv")  # or read_json / read_excel
 print(df.head())
 print(df.dtypes)
@@ -63,31 +64,33 @@ Use `notebook_run` with matplotlib. Always define a reusable theme helper first:
 
 ```python
 import matplotlib
-matplotlib.use('Agg')
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
 # Configure matplotlib for Unicode support (e.g., Thai)
-plt.rcParams['font.family'] = 'Tahoma'
-plt.rcParams['axes.unicode_minus'] = False
+plt.rcParams["font.family"] = "Tahoma"
+plt.rcParams["axes.unicode_minus"] = False
+
 
 def apply_owlynn_theme(fig, ax, theme="{theme}"):
     """Apply consistent Owlynn styling."""
     if theme == "dark":
-        bg = '#121b30'
-        fg = '#e7edf8'
-        accent = '#c79a3b'
-        grid_color = '#2a3656'
+        bg = "#121b30"
+        fg = "#e7edf8"
+        accent = "#c79a3b"
+        grid_color = "#2a3656"
     elif theme == "light":
-        bg = '#ffffff'
-        fg = '#1a1a2e'
-        accent = '#b8860b'
-        grid_color = '#e0e0e0'
+        bg = "#ffffff"
+        fg = "#1a1a2e"
+        accent = "#b8860b"
+        grid_color = "#e0e0e0"
     else:  # minimal
-        bg = '#fafafa'
-        fg = '#333333'
-        accent = '#555555'
-        grid_color = '#eeeeee'
+        bg = "#fafafa"
+        fg = "#333333"
+        accent = "#555555"
+        grid_color = "#eeeeee"
 
     fig.patch.set_facecolor(bg)
     ax.set_facecolor(bg)
@@ -99,9 +102,18 @@ def apply_owlynn_theme(fig, ax, theme="{theme}"):
         spine.set_color(grid_color)
     return accent
 
+
 # Use colorblind-safe palette
-COLORS = ['#4477AA', '#EE6677', '#228833', '#CCBB44',
-           '#66CCEE', '#AA3377', '#BBBBBB', '#EE8866']
+COLORS = [
+    "#4477AA",
+    "#EE6677",
+    "#228833",
+    "#CCBB44",
+    "#66CCEE",
+    "#AA3377",
+    "#BBBBBB",
+    "#EE8866",
+]
 ```
 
 ## Step 4: Multi-Chart Dashboard
@@ -133,8 +145,12 @@ Only use subplots when the data genuinely benefits from multiple views. For simp
 ## Step 6: Save and Deliver
 
 ```python
-plt.savefig('/path/to/workspace/chart.png', dpi=150, bbox_inches='tight',
-            facecolor=fig.get_facecolor())
+plt.savefig(
+    "/path/to/workspace/chart.png",
+    dpi=150,
+    bbox_inches="tight",
+    facecolor=fig.get_facecolor(),
+)
 plt.close()
 print("Chart saved to chart.png")
 ```

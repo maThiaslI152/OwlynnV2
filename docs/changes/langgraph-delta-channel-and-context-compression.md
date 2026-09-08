@@ -21,7 +21,8 @@ LangGraph 1.2 introduced `DeltaChannel`, a state channel that stores only the in
   ```python
   from langgraph.channels.delta import DeltaChannel
   from langgraph.graph.message import _messages_delta_reducer
-  
+
+
   class AgentState(TypedDict):
       messages: Annotated[Sequence[BaseMessage], DeltaChannel(_messages_delta_reducer)]
   ```

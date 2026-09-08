@@ -21,9 +21,9 @@ Model names were hardcoded in 7+ locations across 6 files. Changing models (e.g.
 Added 3 accessor methods to `ConfigLoader`:
 
 ```python
-ConfigLoader.get_small_model_name()    # → models.small.model_name
-ConfigLoader.get_cloud_model_name()    # → models.cloud.model_name
-ConfigLoader.get_embedding_model_name() # → models.embedding.model_name
+ConfigLoader.get_small_model_name()  # → models.small.model_name
+ConfigLoader.get_cloud_model_name()  # → models.cloud.model_name
+ConfigLoader.get_embedding_model_name()  # → models.embedding.model_name
 ```
 
 Updated 7 call sites to use these accessors instead of hardcoded strings:

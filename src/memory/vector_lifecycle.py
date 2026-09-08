@@ -161,9 +161,22 @@ class VectorLifecycleManager:
                 )
 
         # 2. Delete Checkpoints (graph state)
-        # Checkpointer clears state if the sqlite file is removed, but for now we just delete the workspace directory
-        # which project_manager.delete_project does.
-        # If checkpointer uses the main sqlite DB, we might want to delete by thread_id.
+        from src.agent.core.checkpointer import purge_thread_checkpoints
         from src.memory.project import project_manager
+
+        try:
+            proj = await project_manager.get_project(project_id)
+            if proj and "chats" in proj:
+                for chat in proj.get("chats", []):
+                    cid = chat.get("id") if isinstance(chat, dict) else str(chat)
+                    if cid:
+                        await purge_thread_checkpoints(cid)
+            await purge_thread_checkpoints(project_id)
+        except Exception as e:
+            logger.warning(
+                "[VectorLifecycle] Failed to purge checkpoints for project %s: %s",
+                project_id,
+                e,
+            )
 
         return await project_manager.delete_project(project_id)

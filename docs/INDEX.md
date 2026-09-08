@@ -1,20 +1,20 @@
 ---
 status: active
 category: reference
-last_updated: 2026-08-26
+last_updated: 2026-09-08
 owner: ai-agent
 audience: agent
 ---
 
 # docs/INDEX.md — Machine Manifest
 
-> **Purpose:** Machine-readable index of documentation paths with audience tags for agent filtering. Version 36.
+> **Purpose:** Machine-readable index of documentation paths with audience tags for agent filtering. Version 38.
 
 ```yaml
 manifest:
-  version: 37
-  generated: '2026-09-08T02:00:00Z'
-  total_files: 191
+  version: 38
+  generated: '2026-09-08T03:15:00Z'
+  total_files: 192
   files:
   - path: docs/architecture/ADR.md
     status: active
@@ -106,6 +106,11 @@ manifest:
     category: changelog
     audience: agent
     last_updated: '2026-08-26'
+  - path: docs/changes/pipeline-langgraph-stability/CHANGELOG.md
+    status: active
+    category: changelog
+    audience: agent
+    last_updated: '2026-09-08'
   - path: docs/changes/phase-5-ollama/CHANGELOG.md
     status: active
     category: changelog

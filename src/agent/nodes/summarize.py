@@ -19,6 +19,7 @@ import logging
 from collections.abc import Sequence
 
 from langchain_core.messages import (
+    AIMessage,
     BaseMessage,
     HumanMessage,
     RemoveMessage,
@@ -103,21 +104,81 @@ def _estimate_messages_tokens(messages: Sequence[BaseMessage]) -> int:
 
 
 def _is_protected(msg: BaseMessage) -> bool:
-    """Return True if a message should never be summarized.
+    """Return True if a message is explicitly protected from summarization.
 
     Protected categories (Requirement 4.6):
-    - ToolMessage (tool call results)
     - Messages with metadata flag ``pinned=True``
     - Messages with metadata flag ``user_fact=True`` (user-provided facts)
-    - SystemMessage (system prompts / prior summaries)
+    - Permanent SystemMessage (excluding prior compaction summaries)
     """
-    if isinstance(msg, (ToolMessage, SystemMessage)):
+    if isinstance(msg, SystemMessage):
+        content = msg.content if isinstance(msg.content, str) else ""
+        if "[CONTEXT COMPACTION" in content or content.startswith("[Auto-Summary"):
+            return False
         return True
     meta = getattr(msg, "additional_kwargs", {}) or {}
     if meta.get("pinned") or meta.get("user_fact"):
         return True
     resp_meta = getattr(msg, "response_metadata", {}) or {}
     return bool(resp_meta.get("pinned") or resp_meta.get("user_fact"))
+
+
+def _group_into_turns(messages: Sequence[BaseMessage]) -> list[list[BaseMessage]]:
+    """Group messages into atomic conversational turns.
+
+    A turn begins with a HumanMessage and includes all subsequent AI and Tool messages
+    until the next HumanMessage. SystemMessages form single-message groups.
+    """
+    turns: list[list[BaseMessage]] = []
+    current_turn: list[BaseMessage] = []
+    for msg in messages:
+        if isinstance(msg, SystemMessage):
+            if current_turn:
+                turns.append(current_turn)
+                current_turn = []
+            turns.append([msg])
+        elif isinstance(msg, HumanMessage):
+            if current_turn:
+                turns.append(current_turn)
+                current_turn = []
+            current_turn.append(msg)
+        else:
+            if not current_turn:
+                current_turn = [msg]
+            else:
+                current_turn.append(msg)
+    if current_turn:
+        turns.append(current_turn)
+    return turns
+
+
+def _sanitize_orphaned_tools(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
+    """Defensively ensure no ToolMessage exists without an immediately preceding AIMessage with tool_calls.
+
+    If an orphaned ToolMessage is encountered, convert it into an informative HumanMessage
+    context note so that chat model APIs (which enforce valid tool call pairs) do not crash.
+    """
+    sanitized: list[BaseMessage] = []
+    for msg in messages:
+        if isinstance(msg, ToolMessage):
+            prev = sanitized[-1] if sanitized else None
+            is_valid_predecessor = (
+                isinstance(prev, AIMessage) and bool(getattr(prev, "tool_calls", None))
+            ) or isinstance(prev, ToolMessage)
+            if not is_valid_predecessor:
+                tool_name = getattr(msg, "name", "tool") or "tool"
+                content = (
+                    msg.content if isinstance(msg.content, str) else str(msg.content)
+                )
+                sanitized.append(
+                    HumanMessage(
+                        content=f"[Historical tool output from '{tool_name}']:\n{content}",
+                        id=msg.id,
+                    )
+                )
+                continue
+        sanitized.append(msg)
+    return sanitized
 
 
 def _prune_tool_outputs_for_summarization(
@@ -200,13 +261,16 @@ async def auto_summarize_node(state: AgentState) -> dict:
     # Pre-pass: prune large tool outputs in older messages before LLM summarization
     older = _prune_tool_outputs_for_summarization(older)
 
+    # Atomic turn grouping: keep entire turns intact if pinned, otherwise compact them
+    turns = _group_into_turns(older)
     protected: list[BaseMessage] = []
     to_summarize: list[BaseMessage] = []
-    for msg in older:
-        if _is_protected(msg):
-            protected.append(msg)
+
+    for turn in turns:
+        if any(_is_protected(m) for m in turn):
+            protected.extend(turn)
         else:
-            to_summarize.append(msg)
+            to_summarize.extend(turn)
 
     if not to_summarize:
         return {}
@@ -220,7 +284,7 @@ async def auto_summarize_node(state: AgentState) -> dict:
     )
 
     prior_context = ""
-    for msg in protected:
+    for msg in older:
         if isinstance(msg, SystemMessage):
             content = msg.content if isinstance(msg.content, str) else ""
             if "[CONTEXT COMPACTION" in content or content.startswith("[Auto-Summary"):
@@ -233,7 +297,18 @@ async def auto_summarize_node(state: AgentState) -> dict:
 
     conv_lines: list[str] = []
     for msg in to_summarize:
-        role = "User" if isinstance(msg, HumanMessage) else "AI"
+        if isinstance(msg, HumanMessage):
+            role = "User"
+        elif isinstance(msg, AIMessage):
+            role = "AI"
+        elif isinstance(msg, ToolMessage):
+            tool_name = getattr(msg, "name", "") or "tool"
+            role = f"Tool ({tool_name})"
+        elif isinstance(msg, SystemMessage):
+            continue
+        else:
+            role = "Note"
+
         content = msg.content if isinstance(msg.content, str) else str(msg.content)
         if len(content) > 800:
             content = content[:800] + "…"
@@ -282,9 +357,18 @@ async def auto_summarize_node(state: AgentState) -> dict:
     )
 
     # ── Assemble new message list: remove old + summary + protected older + recent
-    # To delete messages in LangGraph, we must return RemoveMessage with their IDs
-    remove_msgs = [RemoveMessage(id=msg.id) for msg in to_summarize if msg.id]
-    new_messages = remove_msgs + [summary_msg] + protected + recent
+    try:
+        from langgraph.graph.message import REMOVE_ALL_MESSAGES
+
+        remove_lead = [RemoveMessage(id=REMOVE_ALL_MESSAGES)]
+    except ImportError:
+        remove_lead = []
+
+    remove_msgs = [
+        RemoveMessage(id=msg.id) for msg in to_summarize if getattr(msg, "id", None)
+    ]
+    surviving_messages = _sanitize_orphaned_tools([summary_msg] + protected + recent)
+    new_messages = remove_lead + remove_msgs + surviving_messages
 
     # ── Compute token deltas ─────────────────────────────────────────────
     old_tokens = _estimate_messages_tokens(to_summarize)

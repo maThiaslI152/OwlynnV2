@@ -112,32 +112,33 @@ Use `notebook_run` with matplotlib to generate a grouped bar chart or radar char
 
 ```python
 import matplotlib
-matplotlib.use('Agg')
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
 # Grouped bar chart for comparison
-categories = ['Price', 'Speed', 'Quality']
+categories = ["Price", "Speed", "Quality"]
 option_a = [85, 70, 90]
 option_b = [60, 95, 75]
 
 x = np.arange(len(categories))
 width = 0.35
 fig, ax = plt.subplots(figsize=(8, 5))
-ax.bar(x - width/2, option_a, width, label='Option A', color='#4477AA')
-ax.bar(x + width/2, option_b, width, label='Option B', color='#EE6677')
+ax.bar(x - width / 2, option_a, width, label="Option A", color="#4477AA")
+ax.bar(x + width / 2, option_b, width, label="Option B", color="#EE6677")
 ax.set_xticks(x)
 ax.set_xticklabels(categories)
 ax.legend()
 # Apply dark theme styling
-fig.patch.set_facecolor('#121b30')
-ax.set_facecolor('#121b30')
-ax.tick_params(colors='#e7edf8')
-ax.title.set_color('#e7edf8')
+fig.patch.set_facecolor("#121b30")
+ax.set_facecolor("#121b30")
+ax.tick_params(colors="#e7edf8")
+ax.title.set_color("#e7edf8")
 for spine in ax.spines.values():
-    spine.set_color('#2a3656')
+    spine.set_color("#2a3656")
 plt.tight_layout()
-plt.savefig('comparison_chart.png', dpi=150, facecolor=fig.get_facecolor())
+plt.savefig("comparison_chart.png", dpi=150, facecolor=fig.get_facecolor())
 plt.close()
 ```
 

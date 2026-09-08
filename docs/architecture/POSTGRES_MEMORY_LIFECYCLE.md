@@ -33,6 +33,11 @@ LangGraph runs synchronous agent tools (such as `recall_all_memories` in `src/to
 
 `AsyncPostgresSaver` persists graph state after each step. On startup, `init_agent()` verifies round-trip persistence; on failure it falls back to in-memory `MemorySaver` (conversations will not survive restarts).
 
+### Checkpoint Retention, Vacuum & Cascade Deletion
+- **Per-Turn Pruning**: `prune_thread_checkpoints(thread_id, keep_last=10)` executes in the `OwlynnAgentGraph.run()` finally block, retaining only the newest 10 checkpoints and cascading deletions across `checkpoint_writes` and `checkpoints`.
+- **Thread Purge**: `purge_thread_checkpoints(thread_id)` completely drops all checkpoints, writes, and blobs when a project/chat thread is destroyed.
+- **Idle Vacuum Routine**: `vacuum_checkpointer(max_checkpoints_per_thread=20)` is registered with `src/api/idle_manager.py` (running every 30m of system idle) to purge lingering test run checkpoints (`test_%`, `test-e2e%`) and trim deep threads.
+
 ## Semantic cache
 
 Entries live in the `semantic_cache` table (prompt embedding + response text, project-scoped). Similarity uses cosine distance (threshold ≈ 0.08 ≈ 92% similar). When Postgres is unavailable, cache check/store soft-fail and chat continues without caching.
@@ -41,7 +46,7 @@ See [`docs/features/SEMANTIC_CACHE.md`](../features/SEMANTIC_CACHE.md).
 
 ## Extraction queue
 
-`enqueue_extraction()` inserts into `extraction_jobs` and wakes the worker via `pg_notify('extraction_channel', ...)`. The worker (`src/memory/extraction/worker.py`) `LISTEN`s for jobs, runs dual-channel extraction (declarative facts + procedural skills) when the local LLM is idle, and writes L1 atoms into `memory_vectors`.
+`enqueue_extraction()` inserts into `extraction_jobs` and wakes the worker via `pg_notify('extraction_channel', ...)`. The worker (`src/memory/extraction/worker.py`) `LISTEN`s for jobs, debounces multi-turn chat bursts via an 8s idle debounce window (`schedule_debounced_drain`), runs consolidated single-pass extraction (declarative facts + procedural skills) when the local LLM is idle, and writes L1 atoms into `memory_vectors`. Consolidated extraction cuts port 1234 inference volume by 50%.
 
 Dedup is `INSERT … ON CONFLICT DO NOTHING` on `turn_id`. Returns `True` if newly queued, `False` if dedup hit, `None` if the Postgres circuit is open (explicit skip — not success). If enqueue fails with circuit closed, an in-process fallback may retain the job briefly; it is not a second durable store.
 

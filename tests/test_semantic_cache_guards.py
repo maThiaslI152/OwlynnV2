@@ -1,13 +1,14 @@
 from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 
+from src.api.routes.project import api_get_history
+from src.api.routes.thought_graph import api_create_node
 from src.memory.semantic_cache import (
-    is_context_dependent_prompt,
     check_semantic_cache,
+    is_context_dependent_prompt,
     store_semantic_cache,
 )
-from src.api.routes.thought_graph import api_create_node
-from src.api.routes.project import api_get_history
 
 
 def test_is_context_dependent_prompt():

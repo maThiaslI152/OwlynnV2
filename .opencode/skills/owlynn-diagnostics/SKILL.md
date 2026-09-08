@@ -388,7 +388,9 @@ for e in events:
 ```python
 from src.config.audit_log import audit_info, audit_debug, audit_warn
 
-audit_info("agent.hitl", "tool_classified", tool="write_workspace_file", decision="sensitive")
+audit_info(
+    "agent.hitl", "tool_classified", tool="write_workspace_file", decision="sensitive"
+)
 audit_debug("memory.cache", "cache_hit", age_seconds=12)
 audit_warn("agent.model", "swap_load_failed", variant="vision", error=str(e))
 ```
@@ -398,9 +400,9 @@ audit_warn("agent.model", "swap_load_failed", variant="vision", error=str(e))
 ```python
 from src.config.log_middleware import log_node
 
+
 @log_node("complex_llm")
-async def complex_llm_node(state: AgentState) -> AgentState:
-    ...
+async def complex_llm_node(state: AgentState) -> AgentState: ...
 ```
 
 ---

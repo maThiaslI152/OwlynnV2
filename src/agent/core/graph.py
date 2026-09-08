@@ -76,6 +76,20 @@ def summarize_gate(state: AgentState) -> str:
     return "router"
 
 
+def _should_bypass_scope_clarify(state: AgentState) -> bool:
+    """Determine if a complex turn has an explicit fast-path directly to complex_llm.
+
+    Bypasses scope_clarify when:
+    - Explicit fast path requested (fast_path=True or _fast_path_direct=True)
+    - Tool-first web phase is active (_tool_first_web_phase)
+    """
+    if state.get("fast_path") or state.get("_fast_path_direct"):
+        return True
+    if state.get("_tool_first_web_phase"):
+        return True
+    return False
+
+
 def route_decision(state: AgentState) -> str:
     route = state.get("route", "complex-default")
     set_route(route)
@@ -92,7 +106,18 @@ def route_decision(state: AgentState) -> str:
             route=route,
         )
         return "browser_local"
-    # All complex routes go to scope_clarify → complex_llm
+
+    if _should_bypass_scope_clarify(state):
+        audit_debug(
+            "agent.lifecycle",
+            "edge_traversal",
+            edge="router→complex_llm",
+            reason="fast_path_bypass_scope_clarify",
+            route=route,
+        )
+        return "complex_llm"
+
+    # All unbypassed complex routes go to scope_clarify → complex_llm
     audit_debug(
         "agent.lifecycle",
         "edge_traversal",
@@ -274,6 +299,7 @@ def build_graph():
             "simple": "simple",
             "browser_local": "browser_local",
             "scope_clarify": "scope_clarify",
+            "complex_llm": "complex_llm",
         },
     )
 
@@ -284,6 +310,7 @@ def build_graph():
             "simple": "simple",
             "browser_local": "browser_local",
             "scope_clarify": "scope_clarify",
+            "complex_llm": "complex_llm",
         },
     )
 
@@ -484,7 +511,9 @@ async def _verify_checkpointer_write(checkpointer) -> bool:
         result = await checkpointer.aget_tuple(config)
         if result is None:
             return False
-        # Note: Test thread data is left in the DB as cleanup is backend-specific.
+        from src.agent.core.checkpointer import purge_thread_checkpoints
+
+        await purge_thread_checkpoints(test_thread)
         return True
     except Exception as e:
         logger.warning("Checkpointer write-test failed: %s", e)

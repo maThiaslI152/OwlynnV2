@@ -62,13 +62,25 @@ class TestEstimateTokens:
 
 
 class TestIsProtected:
-    def test_tool_message_is_protected(self):
-        msg = ToolMessage(content="result", tool_call_id="tc1")
+    def test_pinned_tool_message_is_protected(self):
+        msg = ToolMessage(
+            content="result", tool_call_id="tc1", additional_kwargs={"pinned": True}
+        )
         assert _is_protected(msg) is True
+
+    def test_unpinned_tool_message_not_protected(self):
+        msg = ToolMessage(content="result", tool_call_id="tc1")
+        assert _is_protected(msg) is False
 
     def test_system_message_is_protected(self):
         msg = SystemMessage(content="system prompt")
         assert _is_protected(msg) is True
+
+    def test_compaction_summary_system_message_not_protected(self):
+        msg = SystemMessage(
+            content="[CONTEXT COMPACTION — REFERENCE ONLY]\nOld summary"
+        )
+        assert _is_protected(msg) is False
 
     def test_human_message_not_protected(self):
         msg = HumanMessage(content="hello")
@@ -180,15 +192,24 @@ class TestAutoSummarizeNode:
     @pytest.mark.asyncio
     @patch("src.agent.nodes.summarize.get_main_llm")
     async def test_preserves_protected_messages(self, mock_get_llm):
-        """Protected messages (tool results, pinned, system) must survive."""
+        """Protected messages (pinned facts, pinned tools, system) must survive."""
         mock_llm = AsyncMock()
         mock_llm.ainvoke.return_value = AIMessage(content="- Summary point")
         mock_get_llm.return_value = mock_llm
 
         # Build messages with protected ones in the older section
         msgs = _make_turns(15)
-        # Insert a ToolMessage and a pinned message early in the conversation
-        tool_msg = ToolMessage(content="tool result", tool_call_id="tc1")
+        # Preceding AIMessage must have tool_calls to form a valid tool turn
+        msgs[1] = AIMessage(
+            content="AI response 0",
+            tool_calls=[{"id": "tc1", "name": "tool", "args": {}}],
+        )
+        # Insert a pinned ToolMessage and a pinned message early in the conversation
+        tool_msg = ToolMessage(
+            content="tool result",
+            tool_call_id="tc1",
+            additional_kwargs={"pinned": True},
+        )
         pinned_msg = HumanMessage(
             content="pinned fact", additional_kwargs={"pinned": True}
         )
@@ -207,6 +228,72 @@ class TestAutoSummarizeNode:
         # Protected messages should still be present
         assert tool_msg in new_msgs
         assert pinned_msg in new_msgs
+
+    @pytest.mark.asyncio
+    @patch("src.agent.nodes.summarize.get_main_llm")
+    async def test_orphaned_tool_without_tool_call_is_sanitized(self, mock_get_llm):
+        """If a ToolMessage exists without preceding AIMessage tool_calls, sanitize to HumanMessage note."""
+        mock_llm = AsyncMock()
+        mock_llm.ainvoke.return_value = AIMessage(content="- Summary")
+        mock_get_llm.return_value = mock_llm
+
+        msgs = _make_turns(15)
+        # Pinned ToolMessage but with NO preceding tool_calls on msgs[1]
+        orphan_tool = ToolMessage(
+            content="orphan result",
+            tool_call_id="tc_orphan",
+            name="bash",
+            additional_kwargs={"pinned": True},
+        )
+        msgs.insert(2, orphan_tool)
+
+        state = {
+            "messages": msgs,
+            "active_tokens": 90_000,
+            "context_window": 100_000,
+        }
+        result = await auto_summarize_node(state)
+        new_msgs = result["messages"]
+        # The orphan tool message should have been converted to a HumanMessage note to prevent schema crash
+        assert not any(
+            isinstance(m, ToolMessage) and m.tool_call_id == "tc_orphan"
+            for m in new_msgs
+        )
+        assert any(
+            isinstance(m, HumanMessage)
+            and "Historical tool output from 'bash'" in m.content
+            for m in new_msgs
+        )
+
+    @pytest.mark.asyncio
+    @patch("src.agent.nodes.summarize.get_main_llm")
+    async def test_atomic_turn_compaction_removes_unpinned_tools(self, mock_get_llm):
+        """Unpinned tool outputs from older turns must be removed with their turns, not orphaned."""
+        mock_llm = AsyncMock()
+        mock_llm.ainvoke.return_value = AIMessage(content="- Summarized older turns")
+        mock_get_llm.return_value = mock_llm
+
+        msgs = _make_turns(15)
+        # Insert an unpinned ToolMessage in an older turn
+        old_tool = ToolMessage(content="temporary grep output", tool_call_id="tc_old")
+        msgs.insert(2, old_tool)
+
+        state = {
+            "messages": msgs,
+            "active_tokens": 90_000,
+            "context_window": 100_000,
+        }
+        result = await auto_summarize_node(state)
+
+        assert "messages" in result
+        new_msgs = result["messages"]
+        # Old unpinned tool should be removed from surviving messages
+        assert old_tool not in new_msgs
+        # No orphaned ToolMessages should remain
+        for i, msg in enumerate(new_msgs):
+            if isinstance(msg, ToolMessage):
+                prev = new_msgs[i - 1]
+                assert isinstance(prev, (AIMessage, ToolMessage))
 
     @pytest.mark.asyncio
     @patch("src.agent.nodes.summarize.get_main_llm")

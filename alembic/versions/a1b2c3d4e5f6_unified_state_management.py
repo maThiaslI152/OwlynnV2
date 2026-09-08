@@ -272,7 +272,7 @@ def upgrade() -> None:
         "memory_vectors",
         sa.Column("id", sa.String(64), primary_key=True),
         sa.Column("content", sa.Text(), nullable=False),
-        sa.Column("embedding", sa.Text()),   # overridden by pgvector below
+        sa.Column("embedding", sa.Text()),  # overridden by pgvector below
         sa.Column("user_id", sa.String(128)),
         sa.Column("project_id", sa.String(64)),
         sa.Column("tier", sa.String(16)),
@@ -297,7 +297,9 @@ def upgrade() -> None:
             "CREATE INDEX memory_vectors_embedding_idx ON memory_vectors "
             "USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100)"
         )
-    op.create_index("ix_memory_vectors_user_project", "memory_vectors", ["user_id", "project_id"])
+    op.create_index(
+        "ix_memory_vectors_user_project", "memory_vectors", ["user_id", "project_id"]
+    )
 
     op.create_table(
         "engagement_vectors",
@@ -322,7 +324,9 @@ def upgrade() -> None:
             "CREATE INDEX engagement_vectors_embedding_idx ON engagement_vectors "
             "USING ivfflat (embedding vector_cosine_ops) WITH (lists = 50)"
         )
-    op.create_index("ix_engagement_vectors_engagement_id", "engagement_vectors", ["engagement_id"])
+    op.create_index(
+        "ix_engagement_vectors_engagement_id", "engagement_vectors", ["engagement_id"]
+    )
 
     op.create_table(
         "semantic_cache",

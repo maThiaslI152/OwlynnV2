@@ -119,7 +119,8 @@ The `VectorLifecycleManager` orchestrates insertion and deletion of vector data 
 - **Conversation identity**: `ThoughtNode.id` = LangGraph `thread_id`. `MemoryContextCache` keys by `thread_id`.
 - **Organic map shaping**: `/api/graph/data` ranks nodes by recency + dormancy (pinned resist fade). Related threads share `topic_cluster_id` / `topic_label` via semantic edges; IDs are never merged (`merges_with` is an edge label only). Manual `canvas_x`/`canvas_y` suppress `allow_radial_drift`. Selecting or `get_or_create` immediately revives `last_active_at`. Title (+ tags) is the embedding fallback when summary is empty. The Mindmap Canvas applies `fade_alpha` / reduced link particles, optional radial drift for unplaced nodes, cluster cohesion, backend `search=` (override fade + beyond the 300-node cap), and a **Focus recent** control (`show_dormant=false`). Pentest stays off the shared graph.
 - **User id for memory rows**: profile name (or `"owner"`) via `mem0_uid` — not `project:{id}` silos.
-- **Deduplication** (when vectors are written): updates replace old chunks before embedding new ones.
+- **Deduplication & Contradiction Resolution**: Before identical deduplication, `_detect_contradiction_or_supersession` detects linguistic transitions (`now`, `switched to`, `prefer ... instead of`), version/parameter divergence (e.g., `Python 3.11` vs `Python 3.12`), or polar opposites. Contradicted memories are marked superseded (`active: false`, `superseded_by: new_id`). Vector search excludes superseded items by default.
+- **Dialect-Aware Cosine Retrieval**: Dynamically routes between PostgreSQL pgvector native `<=>` operator and SQLite in-memory distance calculations (`_cosine_distance`), ensuring unit tests run fast in SQLite while production utilizes hardware-accelerated pgvector indexing.
 - **`recall_all_memories`**: binds search to the active thread via `ContextVar` where applicable.
 
 ## When Postgres is degraded

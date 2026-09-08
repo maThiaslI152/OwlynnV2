@@ -36,7 +36,7 @@
 | Fix memory / context injection | [`docs/features/MEMORY.md`](docs/features/MEMORY.md) | `src/agent/nodes/memory.py`, `src/memory/` |
 | Tune semantic cache (threshold, TTL) | [`docs/features/SEMANTIC_CACHE.md`](docs/features/SEMANTIC_CACHE.md) | `src/memory/semantic_cache.py`, `src/api/ws/handler.py` |
 | Change context summarization / compaction | — | `src/agent/nodes/summarize.py` |
-| Change Postgres memory / extraction / saver | [`docs/architecture/POSTGRES_MEMORY_LIFECYCLE.md`](docs/architecture/POSTGRES_MEMORY_LIFECYCLE.md) | `src/memory/extraction/worker.py`, `src/agent/core/checkpointer.py` |
+| Change Postgres memory / extraction / saver | [`docs/architecture/POSTGRES_MEMORY_LIFECYCLE.md`](docs/architecture/POSTGRES_MEMORY_LIFECYCLE.md) | `src/memory/extraction/worker.py`, `src/agent/core/checkpointer.py`, `src/memory/long_term.py` |
 | Change HITL / approvals | [`docs/architecture/HITL.md`](docs/architecture/HITL.md) | `src/agent/hitl/`, `src/agent/nodes/{scope_clarify,plan_review,security_proxy}.py`, `src/agent/core/ask_user_guards.py` |
 | Debug a symptom | [`docs/debugging/README.md`](docs/debugging/README.md) | Follow symptom → file table |
 | Change cloud reasoning / anonymization | [`docs/architecture/CLOUD-LLM-ARCHITECTURE.md`](docs/architecture/CLOUD-LLM-ARCHITECTURE.md) | `src/agent/core/complex*.py`, `src/agent/cloud/` |
@@ -88,12 +88,14 @@
 
 ### Architecture & Resilience
 - **Host macOS Only**: FastAPI backend runs natively on host macOS for screen assist/tmux direct access (never containerize the Python backend). Supporting services (Postgres) run in Docker/Podman.
+- **Checkpoint Vacuum & Atomic Compaction**: Turn compaction groups messages atomically by whole turns and defensively sanitizes orphaned tools into `HumanMessage` notes to protect provider schema integrity; checkpointer prunes older writes and checkpoints per turn (`keep_last=10`) with idle vacuum.
 - **Fault-Isolated Execution**: Tool executions and WebSocket event loops are wrapped in try/except; rotating crash logs saved to `~/.owlynn/logs/crash.log`.
 - **UI & Error Handling**: Surface network/API failures visibly via toasts (e.g. `react-hot-toast`); clean `dist/` before Electron build.
 - **Evaluation Truth**: Use WebSocket `idle` status event as definitive turn completion, never DOM polling.
 
 ## Recent Milestones
 
+- **2026-09-08:** Pipeline & LangGraph Stability Suite: Checkpoint retention & cascade vacuum (pruning -74% bloat), atomic turn compaction with defensive orphan tool sanitization, debounced single-pass background memory extraction (-50% LLM extraction overhead), deterministic graph fast-path, and memory contradiction resolution with supersession marking.
 - **2026-09-08:** Frontier benchmark accuracy to 96.4% on unified Gemma 4 12B local engine; 100% on compound tools (web search → workspace write), in-thread memory recall, and file watcher with post-write tool unbinding and negative search routing guards.
 - **2026-08-26:** Native In-Process PDF & Docling Intake: Completely removed StirlingPDF container and client, unified document intake on native PyMuPDF & in-project Docling models (`.models/docling/`).
 - **2026-08-26:** In-Project llama.cpp b9553 with lossless MTP draft speculative decoding (~88 → ~180 tok/s), author sampling tuning (top_p 0.95, top_k 64, repeat_penalty 1.1), automated background startup in start.sh.
